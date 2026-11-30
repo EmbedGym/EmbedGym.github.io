@@ -12,14 +12,19 @@ export function demoBoard(target: string): DemoBoard {
   if (!found) throw new Error(`No demo board for ${target}`);
   return found[0] as DemoBoard;
 }
-let runtime: Promise<typeof import('../../vendor/velxio/demo/cells/mount')> | undefined;
-function loadRuntime() {
-  return runtime ??= Promise.all([
+let elements: Promise<unknown> | undefined;
+/** Registers every wokwi-* and velxio-* custom element the circuits draw with. */
+export function loadPartElements() {
+  return elements ??= Promise.all([
     import('@wokwi/elements'),
     import('../../vendor/velxio/frontend/src/components/velxio-components/registerAll'),
     import('../../vendor/velxio/frontend/src/components/velxio-components/Esp32Element'),
     import('../../vendor/velxio/frontend/src/components/velxio-components/Nrf52840DkElement'),
-  ]).then(() => import('../../vendor/velxio/demo/cells/mount'));
+  ]);
+}
+let runtime: Promise<typeof import('../../vendor/velxio/demo/cells/mount')> | undefined;
+function loadRuntime() {
+  return runtime ??= loadPartElements().then(() => import('../../vendor/velxio/demo/cells/mount'));
 }
 const artTheme = {
   '--ink': 'var(--color-text-primary)', '--muted': 'var(--color-text-secondary)',

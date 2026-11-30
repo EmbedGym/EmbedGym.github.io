@@ -36,7 +36,8 @@ export default function App() {
   const [path, search = ''] = hash.replace(/^#/, '').split('?');
   const params = new URLSearchParams(search);
   useEffect(() => {
-    const label = PAGES.find(([url]) => url === path)?.[1] ?? (path === '/' ? 'Virtual hardware for embedded coding agents' : 'Research explorer');
+    const detail = path.startsWith('/task/') ? 'Task' : path.startsWith('/run/') ? 'Run' : path.startsWith('/component/') ? 'Component' : 'Research explorer';
+    const label = PAGES.find(([url]) => url === path)?.[1] ?? (path === '/' ? 'Virtual hardware for embedded coding agents' : detail);
     document.title = `EmbedGym · ${label}`;
   }, [path]);
   let page;
@@ -72,7 +73,7 @@ function Header({path, chapter}: {path: string; chapter: string}) {
       <Button label="EmbedGym" href="#/" variant="ghost" />
       {narrow
         ? <HStack gap={2} vAlign="center">
-            <Selector label="Go to" isLabelHidden value={path === '/' ? (chapter ? `/?s=${chapter}` : '/') : path} onChange={go}
+            <Selector label="Go to" isLabelHidden value={path === '/' ? (chapter ? `/?s=${chapter}` : '/') : path.startsWith('/run/') ? '/runs' : path.startsWith('/task/') ? '/benchmark' : path.startsWith('/component/') ? '/hardware' : path} onChange={go}
               options={[{value: '/', label: 'Overview'}, ...CHAPTERS.map(([id, label]) => ({value: `/?s=${id}`, label})), ...PAGES.map(([value, label]) => ({value, label}))]} />
             <Button label="Paper" href={LINKS.paper} target="_blank" variant="ghost" />
           </HStack>

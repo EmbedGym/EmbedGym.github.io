@@ -6,7 +6,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Slider} from '@astryxdesign/core/Slider';
 import {type Catalog, type RunDetail, type TaskDetail, useData} from '../data';
 import {TaskAnimation} from '../components/TaskAnimation';
-import {artUrl, usePartArt} from '../components/HardwareArt';
+import {PartArt} from '../components/HardwareArt';
 import {Choice, FigureFrame, LEVELS, MEDIA, SectionHead, card, runHref, useReducedMotion} from './shared';
 
 type RegionId = 'mcu' | 'parts' | 'circuit' | 'network' | 'set' | 'do' | 'read' | 'clock' | 'bench';
@@ -60,7 +60,6 @@ function ArchFigure({region, onSelect}: {region: RegionId | null; onSelect: (id:
 }
 
 function RegionDetail({region, catalog}: {region: RegionId | null; catalog: Catalog}) {
-  const art = usePartArt();
   const r = REGIONS.find(x => x.id === region);
   const peripherals = catalog.components.filter(c => c.kind === 'peripheral');
   let visual = null;
@@ -69,7 +68,7 @@ function RegionDetail({region, catalog}: {region: RegionId | null; catalog: Cata
     <Text size="xsm" weight="medium">{b.mcu}</Text><Text type="code" size="xsm" color="secondary">{b.emulator}</Text>
   </VStack>)}</HStack>;
   if (region === 'parts') visual = <HStack gap={2} wrap="wrap" vAlign="center">
-    {peripherals.filter(p => artUrl(art, p.id)).slice(0, 16).map(p => <img key={p.id} src={artUrl(art, p.id)!} alt={p.name} title={p.name} style={{height: '2.6rem', maxWidth: '4rem', objectFit: 'contain'}} />)}
+    {peripherals.slice(0, 16).map(p => <PartArt key={p.id} id={p.id} height="2.6rem" maxWidth="4rem" label={p.name} />)}
   </HStack>;
   if (!r) return null;
   // Float over the half of the figure the hovered block is not in.

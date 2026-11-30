@@ -15,8 +15,12 @@ def export(source):
     metadata = json.loads((public / 'components-metadata.json').read_text())['components']
     catalog = json.loads((ROOT / 'public/data/catalog.json').read_text())
     assets = {}
+    tags = {m['id']: m['tagName'] for m in metadata}
     for component in catalog['components']:
         name = component['id']
+        if name in tags:
+            # The live element the circuit renderer uses; the site draws this first.
+            assets.setdefault(name, {})['tag'] = tags[name]
         candidates = [public / 'component-svgs' / f'{name}.svg', public / 'component-svgs/fritzing' / f'{name}.svg']
         exact = next((p for p in candidates if p.is_file()), None)
         if exact:
@@ -30,7 +34,7 @@ def export(source):
                 continue
             data, origin = thumbnail.encode(), f'frontend/public/components-metadata.json#{name}.thumbnail'
         (destination / f'{name}.svg').write_bytes(data)
-        assets[name] = {'url': f'hardware/{name}.svg', 'source': origin, 'sha256': hashlib.sha256(data).hexdigest()}
+        assets.setdefault(name, {}).update({'url': f'hardware/{name}.svg', 'source': origin, 'sha256': hashlib.sha256(data).hexdigest()})
     for name in ['arduino-uno', 'arduino-mega', 'esp32-s3']:
         file = public / 'boards' / f'{name}.svg'
         shutil.copyfile(file, destination / f'{name}.svg')

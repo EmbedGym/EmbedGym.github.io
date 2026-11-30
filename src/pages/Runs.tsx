@@ -67,6 +67,6 @@ export function RunPage({id, catalog}: {id: string; catalog: Catalog}) {
       <Text color="secondary">{detail.rounds ?? '-'} steps</Text>
       {detail.cost != null && <Text color="secondary">${detail.cost.toFixed(4)}</Text>}
     </HStack>
-    <VStack padding={5} style={card}><TracePlayer detail={detail} /></VStack>
+    <TracePlayer detail={detail} />
   </VStack>;
 }
