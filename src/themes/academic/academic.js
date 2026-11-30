@@ -92,9 +92,9 @@ export const academicTheme = {
     "--_astryx-pre-tempo-duration-slow": "700ms",
     "--_astryx-pre-tempo-duration-slow-max": "935ms",
     "--_astryx-motion-tempo": "1",
-    "--font-family-body": "Figtree, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
-    "--font-family-heading": "Figtree, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
-    "--font-family-code": "ui-monospace, \"SF Mono\", Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+    "--font-family-body": "Geist, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
+    "--font-family-heading": "Geist, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
+    "--font-family-code": "\"Geist Mono\", ui-monospace, \"SF Mono\", Monaco, Consolas, monospace",
     "--color-syntax-keyword": "light-dark(#6b187c, #efa8ff)",
     "--color-syntax-string": "light-dark(#0b5615, #a4d6a3)",
     "--color-syntax-comment": "light-dark(#525252, #b9b9b9)",
@@ -220,11 +220,33 @@ export const academicTheme = {
     "--astryx-theme-neutral-color-status-fill-accent": "light-dark(#0074e2, #6d9cfe)",
     "--embedgym-content-width": "75rem",
     "--embedgym-signal": "#b85b22",
-    "--embedgym-verified": "#16745b",
+    "--embedgym-verified": "#0f8a5f",
     "--embedgym-code-height": "28rem",
     "--embedgym-part-height": "4.5rem",
     "--embedgym-part-width": "8rem",
-    "--embedgym-board-height": "10rem"
+    "--embedgym-board-height": "10rem",
+    "--embedgym-l1": "#86b6ef",
+    "--embedgym-l2": "#3f86e0",
+    "--embedgym-l3": "#1f56c0",
+    "--embedgym-seq-0": "#e3eefc",
+    "--embedgym-seq-1": "#b7d3f6",
+    "--embedgym-blue-1": "#86b6ef",
+    "--embedgym-blue-2": "#5598e7",
+    "--embedgym-blue-3": "#2a78d6",
+    "--embedgym-blue-4": "#1c5cab",
+    "--embedgym-blue-5": "#0d366b",
+    "--embedgym-slate-1": "#a7b0be",
+    "--embedgym-slate-2": "#8590a2",
+    "--embedgym-slate-3": "#646f83",
+    "--embedgym-slate-4": "#454f62",
+    "--embedgym-fail": "#a7b0be",
+    "--embedgym-grid": "#eceff4",
+    "--embedgym-track": "#f1f3f7",
+    "--embedgym-highlight": "#f3f7fe",
+    "--embedgym-card-border": "#e5e8ee",
+    "--embedgym-hero-shadow": "0 1px 2px rgba(16, 24, 40, 0.05), 0 24px 48px -24px rgba(31, 86, 192, 0.25)",
+    "--embedgym-tile-ring": "rgba(16, 24, 40, 0.06)",
+    "--embedgym-card-shadow": "0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px -12px rgba(16, 24, 40, 0.08)"
   },
   __localTokenOwners: {
     "--astryx-theme-neutral-color-status-fill-accent": "neutral",
@@ -234,7 +256,29 @@ export const academicTheme = {
     "--embedgym-code-height": "academic",
     "--embedgym-part-height": "academic",
     "--embedgym-part-width": "academic",
-    "--embedgym-board-height": "academic"
+    "--embedgym-board-height": "academic",
+    "--embedgym-l1": "academic",
+    "--embedgym-l2": "academic",
+    "--embedgym-l3": "academic",
+    "--embedgym-seq-0": "academic",
+    "--embedgym-seq-1": "academic",
+    "--embedgym-blue-1": "academic",
+    "--embedgym-blue-2": "academic",
+    "--embedgym-blue-3": "academic",
+    "--embedgym-blue-4": "academic",
+    "--embedgym-blue-5": "academic",
+    "--embedgym-slate-1": "academic",
+    "--embedgym-slate-2": "academic",
+    "--embedgym-slate-3": "academic",
+    "--embedgym-slate-4": "academic",
+    "--embedgym-fail": "academic",
+    "--embedgym-grid": "academic",
+    "--embedgym-track": "academic",
+    "--embedgym-highlight": "academic",
+    "--embedgym-card-border": "academic",
+    "--embedgym-hero-shadow": "academic",
+    "--embedgym-tile-ring": "academic",
+    "--embedgym-card-shadow": "academic"
   },
   __localTokenLineage: ["neutral","academic"],
   components: {
@@ -279,17 +323,19 @@ export const academicTheme = {
         "fontFamily": "var(--font-family-heading)",
         "fontSize": "var(--text-display-1-size)",
         "lineHeight": "var(--text-display-1-leading)",
-        "letterSpacing": "-0.035em"
+        "letterSpacing": "-0.045em"
       },
       "type:display-2": {
         "fontFamily": "var(--font-family-heading)",
         "fontSize": "var(--text-display-2-size)",
-        "lineHeight": "var(--text-display-2-leading)"
+        "lineHeight": "var(--text-display-2-leading)",
+        "letterSpacing": "-0.03em"
       },
       "type:display-3": {
         "fontFamily": "var(--font-family-heading)",
         "fontSize": "var(--text-display-3-size)",
-        "lineHeight": "var(--text-display-3-leading)"
+        "lineHeight": "var(--text-display-3-leading)",
+        "letterSpacing": "-0.025em"
       }
     },
     "text": {
@@ -499,11 +545,11 @@ export const academicTheme = {
         "ratio": 1.2
       },
       "body": {
-        "family": "Figtree",
+        "family": "Geist",
         "fallbacks": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif"
       },
       "heading": {
-        "family": "Figtree",
+        "family": "Geist",
         "fallbacks": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
         "weights": {
           "3": "bold",
@@ -511,8 +557,8 @@ export const academicTheme = {
         }
       },
       "code": {
-        "family": "ui-monospace",
-        "fallbacks": "\"SF Mono\", Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace"
+        "family": "Geist Mono",
+        "fallbacks": "ui-monospace, \"SF Mono\", Monaco, Consolas, monospace"
       }
     },
     "motion": {

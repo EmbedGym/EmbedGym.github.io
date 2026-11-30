@@ -74,6 +74,11 @@ def verify(source=None):
     assert sources_missing == manifest['missingFinalSources']
     assert sum(a['bytes'] for a in assets.values()) == manifest['bytes'] < 950_000_000
     assert max(a['bytes'] for a in assets.values()) < 100_000_000
+    findings = read(DATA / 'findings.json')
+    assert 'findings.json' in assets
+    assert set(findings['cost']) == models and set(findings['steps']['curves']) == models
+    assert sum(h['sampled'] for h in findings['hil']) == 60 and sum(h['passAgree'] + h['failAgree'] for h in findings['hil']) == 59
+    assert len(findings['modality']['pooled']) == 6 and {r['model'] for r in findings['failed']} == models | {'All models'}
     print(f'PASS: {len(tasks)} specifications, 598 variants, {len(runs):,} source-matched runs, {len(assets):,} hashed assets; {chunked_calls:,} losslessly chunked outputs; {sources_missing} explicitly missing final-source records.')
     print('Pass counts:', dict(Counter(r['mode'] for r in runs if r['verdict'] == 'pass')))
 

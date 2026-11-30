@@ -120,7 +120,7 @@ export function CircuitScene({task, target, paused = false, time, traceComponent
     {error && <Text role="alert">Animation unavailable: {error}</Text>}
   </VStack>;
 }
-export function TaskAnimation({task, target, compact = false}: {task: string; target: string; compact?: boolean}) {
+export function TaskAnimation({task, target, compact = false, bare = false}: {task: string; target: string; compact?: boolean; bare?: boolean}) {
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(1);
@@ -128,7 +128,7 @@ export function TaskAnimation({task, target, compact = false}: {task: string; ta
   useEffect(() => {setSeekTime(undefined); setTime(0); setDuration(1);}, [task, target]);
   return <VStack gap={2}>
     <CircuitScene key={`${task}/${target}`} task={task} target={target} paused={paused} time={seekTime} onDuration={setDuration} onTime={setTime} />
-    <HStack gap={2} hAlign="between" wrap="wrap"><Text type="supporting" color="secondary">{BOARDS[demoBoard(target)].label} · Illustration</Text><Button label={paused ? 'Play' : 'Pause'} variant="ghost" onClick={() => {setSeekTime(undefined); setPaused(v => !v);}} /></HStack>
+    {!bare && <HStack gap={2} hAlign="between" wrap="wrap"><Text type="supporting" color="secondary">{BOARDS[demoBoard(target)].label} · Illustration</Text><Button label={paused ? 'Play' : 'Pause'} variant="ghost" onClick={() => {setSeekTime(undefined); setPaused(v => !v);}} /></HStack>}
     {!compact && <input aria-label="Animation time" type="range" min={0} max={Math.max(0, duration - 1)} step={1} value={time} onChange={e => {const value = Number(e.target.value); setPaused(true); setSeekTime(value); setTime(value);}} style={{width: '100%', accentColor: 'var(--color-accent)'}} />}
   </VStack>;
 }

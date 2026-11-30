@@ -10,3 +10,10 @@ dist/
 theme-preview*.jpg
 research-preview*.jpg
 __pycache__/
+
+# Agent instructions and working notes (local only)
+AGENTS.md
+GEMINI.md
+CLAUDE.md
+IMPLEMENTATION.md
+.claude/

@@ -1,61 +1,64 @@
-// Adapted from Astryx's library template: search/filter header, gap-6 content,
-// responsive catalog grid and explicit empty state. Shared shell owns gutters.
-import {useMemo, useState} from 'react';
+import {Fragment, useMemo, useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {Card} from '@astryxdesign/core/Card';
 import {Button} from '@astryxdesign/core/Button';
-import {Section} from '@astryxdesign/core/Section';
-import {Table} from '@astryxdesign/core/Table';
-import {type Catalog, type Run, type TaskDetail, modes, pct, targetLabel, useData} from '../data';
-import {Detail, Empty, Filter, Intro, LoadState, Pager, PillLine, SourceCode} from '../components/ResearchUI';
+import {ClickableCard} from '@astryxdesign/core/ClickableCard';
+import {CodeBlock} from '@astryxdesign/core/CodeBlock';
+import {type Catalog, type Run, type TaskDetail, useData} from '../data';
+import {Empty, LoadState, Pager} from '../components/ResearchUI';
 import {TaskAnimation} from '../components/TaskAnimation';
+import {Choice, LEVELS, Meter, SectionHead, card, fmtPct, passRate, shortModel} from '../home/shared';
+import {TARGET_SHORT} from '../home/Results';
+import {GradingPlayer} from '../home/HowItWorks';
+
+const PAGE = 12;
 
 export default function Benchmark({catalog, runs}: {catalog: Catalog; runs: Run[]}) {
   const [query, setQuery] = useState('');
   const [target, setTarget] = useState('');
-  const [part, setPart] = useState('');
-  const [protocol, setProtocol] = useState('');
   const [application, setApplication] = useState('');
   const [page, setPage] = useState(0);
-  const reset = () => {setQuery(''); setTarget(''); setPart(''); setProtocol(''); setApplication(''); setPage(0);};
   const change = (setter: (value: string) => void) => (value: string) => {setter(value); setPage(0);};
+  const reset = () => {setQuery(''); setTarget(''); setApplication(''); setPage(0);};
   const filtered = useMemo(() => catalog.tasks.filter(t =>
     `${t.name} ${t.description} ${t.parts.join(' ')}`.toLowerCase().includes(query.toLowerCase().trim()) &&
-    (!target || t.targets.includes(target)) && (!part || t.parts.includes(part)) &&
-    (!protocol || t.protocols.includes(protocol)) && (!application || t.application === application)), [catalog, query, target, part, protocol, application]);
-  const groupedRuns = useMemo(() => {
+    (!target || t.targets.includes(target)) && (!application || t.application === application)), [catalog, query, target, application]);
+  const byTask = useMemo(() => {
     const result = new Map<string, Run[]>();
-    for (const run of runs) if (!target || run.target === target) {
-      const group = result.get(run.task) ?? []; group.push(run); result.set(run.task, group);
-    }
+    for (const run of runs) if (!target || run.target === target) result.set(run.task, [...(result.get(run.task) ?? []), run]);
     return result;
   }, [runs, target]);
-  return <VStack gap={6}>
-    <Intro title="Tasks">117 specifications · 598 target instances</Intro>
-    <VStack gap={4}>
-      <TextInput label="Search tasks" type="search" value={query} onChange={change(setQuery)} hasClear width="100%" />
-      <Grid columns={{minWidth: 200, max: 4}} gap={3}>
-        <Filter label="Targets" value={target} onChange={change(setTarget)} options={catalog.targets.map(t => ({value: t.id, label: targetLabel(catalog, t.id)}))} />
-        <Filter label="Components" value={part} onChange={change(setPart)} options={catalog.components.map(p => ({value: p.id, label: p.name}))} />
-        <Filter label="Protocols" value={protocol} onChange={change(setProtocol)} options={[...new Set(catalog.tasks.flatMap(t => t.protocols))].sort().map(value => ({value, label: value}))} />
-        <Filter label="Applications" value={application} onChange={change(setApplication)} options={[...new Set(catalog.tasks.map(t => t.application))].sort().map(value => ({value, label: value}))} />
-      </Grid>
-      <HStack hAlign="between" wrap="wrap" gap={3}><Text role="status">{filtered.length} specifications · {filtered.reduce((n, t) => n + (target ? 1 : t.targets.length), 0)} target instances</Text><Button label="Clear filters" variant="ghost" onClick={reset} /></HStack>
+  const domains = [...new Set(catalog.tasks.map(t => t.application))].sort();
+  return <VStack gap={8}>
+    <SectionHead kicker="Tasks" title={`${catalog.tasks.length} devices, ${catalog.targets.reduce((a, t) => a + t.taskCount, 0)} tasks`} />
+    <VStack gap={2}>
+      <TextInput label="Search" isLabelHidden placeholder="Search tasks or parts" type="search" value={query} onChange={change(setQuery)} hasClear width="100%" />
+      <Choice label="Board" value={target} onChange={change(setTarget)} options={[{value: '', label: 'All boards'}, ...catalog.targets.map(t => ({value: t.id, label: TARGET_SHORT[t.id] ?? t.mcu}))]} />
+      <Choice label="Domain" value={application} onChange={change(setApplication)} options={[{value: '', label: 'All domains'}, ...domains.map(d => ({value: d, label: d}))]} />
     </VStack>
     {!filtered.length ? <Empty reset={reset} /> : <Grid columns={{minWidth: 280, max: 3}} gap={4}>
-      {filtered.slice(page * 12, (page + 1) * 12).map(task => <Card key={task.id} padding={4}><VStack gap={4}>
-        <TaskAnimation task={task.id} target={target || task.targets[0]} compact />
-        <VStack gap={2}><Text type="label" color="accent">{task.application}</Text><Heading level={2}>{task.name}</Heading></VStack>
-        <PillLine items={task.protocols} />
-        <Text type="supporting">{task.targets.length} targets</Text>
-        <HStack gap={4} wrap="wrap">{modes.map((mode, i) => <Text key={mode} type="supporting">L{i + 1} {pct((groupedRuns.get(task.id) ?? []).filter(r => r.mode === mode))}</Text>)}</HStack>
-        <Button label="Open task →" href={`#/task/${task.id}${target ? `?target=${target}` : ''}`} />
-      </VStack></Card>)}
+      {filtered.slice(page * PAGE, (page + 1) * PAGE).map(task => {
+        const list = byTask.get(task.id) ?? [];
+        return <ClickableCard key={task.id} label={task.name} href={`#/task/${task.id}${target ? `?target=${target}` : ''}`} padding={4} variant="transparent">
+          <VStack gap={3} style={{minWidth: 0}}>
+            <VStack padding={1} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-container)'}}>
+              <TaskAnimation task={task.id} target={target || task.targets[0]} compact bare />
+            </VStack>
+            <VStack gap={0.5}><Heading level={3}>{task.name}</Heading><Text type="supporting" size="xsm">{task.application}</Text></VStack>
+            <VStack gap={1.5}>{LEVELS.map(l => {
+              const v = passRate(list.filter(r => r.mode === l.mode));
+              return <HStack key={l.mode} gap={2} vAlign="center">
+                <VStack style={{flex: 1}}><Meter value={v ?? 0} color={l.color} height={6} /></VStack>
+                <Text size="xsm" hasTabularNumbers color="secondary" style={{width: '2.6rem', textAlign: 'end'}}>{fmtPct(v, 0)}</Text>
+              </HStack>;
+            })}</VStack>
+          </VStack>
+        </ClickableCard>;
+      })}
     </Grid>}
-    <Pager page={page} total={filtered.length} size={12} onChange={setPage} />
+    <Pager page={page} total={filtered.length} size={PAGE} onChange={setPage} />
   </VStack>;
 }
 
@@ -67,23 +70,34 @@ export function TaskPage({id, initialTarget, catalog, runs}: {id: string; initia
   const target = task.targets.includes(selectedTarget) ? selectedTarget : task.targets[0];
   const variant = task.variants[target];
   const records = runs.filter(r => r.task === id && r.target === target);
-  return <VStack gap={6}>
-    <Button label="← All tasks" href="#/benchmark" variant="ghost" />
-    <Intro eyebrow={task.application.toUpperCase()} title={task.name} />
-    <Detail label="Task brief"><Text>{task.description}</Text></Detail>
-    <TaskAnimation key={target} task={task.id} target={target} />
-    <HStack gap={4} wrap="wrap"><Filter label="Target" value={target} onChange={setTarget} all={false} options={task.targets.map(t => ({value: t, label: targetLabel(catalog, t)}))} /><Button label="Explore agent runs" href={`#/runs?task=${id}&target=${target}`} /></HStack>
-    <Section padding={0} paddingBlock={4} dividers={['top']}><VStack gap={4}>
-      <Heading level={2}>Connections</Heading>
-      <Table data={variant.circuit.wires.map(w => ({id: w.id, from: `${w.start.componentId}.${w.start.pinName}`, to: `${w.end.componentId}.${w.end.pinName}`}))} idKey="id" columns={[{key: 'from', header: 'From'}, {key: 'to', header: 'To'}]} density="compact" />
-      {Object.entries(variant.overlays).map(([file, code]) => <Detail key={file} label={file}><SourceCode title={file} code={code} language="c" /></Detail>)}
-    </VStack></Section>
-    <Section padding={0} paddingBlock={4} dividers={['top']}><VStack gap={4}><Heading level={2}>Results</Heading>
-      <Table data={Object.entries(catalog.models).map(([model, name]) => ({id: model, name, ...Object.fromEntries(modes.map(mode => [mode, pct(records.filter(r => r.model === model && r.mode === mode))]))}))} idKey="id" columns={[{key: 'name', header: 'Model'}, ...modes.map((mode, i) => ({key: mode, header: `L${i + 1}`}))]} />
-      <Text type="supporting">L1 Compile · L2 Run · L3 Interact</Text>
-    </VStack></Section>
-    <Detail label={`Test vectors (${variant.tests.length})`}><SourceCode title="test.jsonl" code={variant.tests.map(t => JSON.stringify(t)).join('\n')} language="json" /></Detail>
-    {variant.source && <Detail label="Reference firmware"><SourceCode title="Reference firmware" code={variant.source} language="cpp" /></Detail>}
-    <Button label="Download data" href={`${import.meta.env.BASE_URL}data/tasks/${id}.json`} />
+  return <VStack gap={8}>
+    <HStack><Button label="← All tasks" href="#/benchmark" variant="ghost" /></HStack>
+    <SectionHead kicker={task.application} title={task.name} />
+    <Choice label="Board" size="md" value={target} onChange={setTarget} options={task.targets.map(t => ({value: t, label: TARGET_SHORT[t] ?? t}))} />
+    <Grid columns={{minWidth: 340, max: 2}} gap={6}>
+      <VStack gap={4} padding={5} style={card}>
+        <VStack padding={2} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-container)'}}>
+          <TaskAnimation key={target} task={task.id} target={target} compact bare />
+        </VStack>
+        <Text color="secondary" textWrap="pretty">{task.description}</Text>
+      </VStack>
+      <VStack padding={5} style={{...card, display: 'grid', gridTemplateColumns: 'minmax(7rem, 1fr) repeat(3, minmax(0, 1fr))', columnGap: 'var(--spacing-3)', rowGap: 'var(--spacing-2)', alignItems: 'center', alignContent: 'start'}}>
+        <VStack />
+        {LEVELS.map(l => <HStack key={l.mode} gap={1.5} vAlign="center"><svg width="10" height="10" aria-hidden="true"><rect width="10" height="10" rx="3" fill={l.color} /></svg><Text size="xsm" color="secondary">{l.name.replace(' EmbedGym', '')}</Text></HStack>)}
+        {Object.entries(catalog.models).map(([model, name]) => <Fragment key={model}>
+          <Text size="sm">{shortModel(name)}</Text>
+          {LEVELS.map(l => {
+            const run = records.find(r => r.model === model && r.mode === l.mode);
+            const pass = run?.verdict === 'pass';
+            return <HStack key={l.mode}><Button size="sm" variant="ghost" href={run ? `#/run/${encodeURIComponent(run.id)}` : undefined} isDisabled={!run}
+              label={run ? (pass ? '✓' : '✕') : '—'} style={{color: pass ? 'var(--embedgym-verified)' : 'var(--color-text-secondary)', minWidth: '2.5rem'}} /></HStack>;
+          })}
+        </Fragment>)}
+        <Text size="sm" weight="semibold">Solved</Text>
+        {LEVELS.map(l => <Text key={l.mode} size="sm" weight="semibold" hasTabularNumbers>{fmtPct(passRate(records.filter(r => r.mode === l.mode)), 0)}</Text>)}
+      </VStack>
+    </Grid>
+    <GradingPlayer fixedTask={task.id} target={target} />
+    {variant.source && <CodeBlock code={variant.source} title="Reference firmware" language="cpp" width="100%" isCollapsible collapsibleThreshold={12} maxHeight="var(--embedgym-code-height)" />}
   </VStack>;
 }

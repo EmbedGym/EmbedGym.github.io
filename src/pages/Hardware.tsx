@@ -10,37 +10,47 @@ import {Section} from '@astryxdesign/core/Section';
 import {Table} from '@astryxdesign/core/Table';
 import {type Catalog, targetLabel, useData} from '../data';
 import {Detail, Empty, Filter, Intro, LoadState, SourceCode} from '../components/ResearchUI';
-import {PartStrip} from '../components/HardwareArt';
+import {PartStrip, artUrl, usePartArt} from '../components/HardwareArt';
+import {ClickableCard} from '@astryxdesign/core/ClickableCard';
+import {Choice, SectionHead, card} from '../home/shared';
+
+const BOARD_ART: Record<string, {img: string; isa: string; emulator: string}> = {
+  ATmega328P: {img: 'arduino-uno', isa: '8-bit AVR', emulator: 'avr8js'},
+  ATmega2560: {img: 'arduino-mega', isa: '8-bit AVR', emulator: 'avr8js'},
+  'ESP32-S3': {img: 'esp32-s3', isa: 'Xtensa LX7', emulator: 'QEMU'},
+  nRF52840: {img: 'nrf52840-dk', isa: 'Arm Cortex-M4F', emulator: 'Renode'},
+};
 
 export default function Hardware({catalog}: {catalog: Catalog}) {
   const [query, setQuery] = useState('');
   const [section, setSection] = useState('');
-  const [kind, setKind] = useState('peripheral');
-  const parts = catalog.components.filter(p => (!kind || p.kind === kind) && (!section || p.section === section) && `${p.id} ${p.name} ${p.usage.join(' ')}`.toLowerCase().includes(query.toLowerCase()));
-  return <VStack gap={6}>
-    <Intro title="Hardware">4 MCUs · 6 targets · 41 peripherals</Intro>
-    <Grid columns={{minWidth: 300, max: 3}} gap={4}>{catalog.targets.map(target => {
-      const avr = target.id.startsWith('atmega');
-      const esp = target.id.startsWith('esp');
-      const art = target.id.startsWith('atmega328') ? 'arduino-uno' : avr ? 'arduino-mega' : esp ? 'esp32-s3' : null;
-      return <Card key={target.id} padding={4}><VStack gap={3}>
-        {art && <img src={`${import.meta.env.BASE_URL}hardware/${art}.svg`} alt={`${target.mcu} development board`} style={{width: '100%', height: 'var(--embedgym-board-height)', objectFit: 'contain'}} />}
-        <Heading level={2}>{target.mcu}</Heading><Text color="accent">{target.framework} · {target.taskCount} tasks</Text>
-        <Text>{avr ? '8-bit AVR · avr8js' : esp ? '32-bit Xtensa LX7 · QEMU' : '32-bit Arm Cortex-M4F · Renode'}</Text>
-        <Text type="supporting" color="secondary">{target.browserRunnable ? 'Browser runtime' : 'Server runtime'}</Text>
-        <Detail label="Specifications"><Text>{target.facts.Time}</Text><SourceCode title="Compiler target" code={target.fqbn} /></Detail>
-      </VStack></Card>;
+  const art = usePartArt();
+  const peripherals = catalog.components.filter(p => p.kind === 'peripheral');
+  const parts = peripherals.filter(p => (!section || p.section === section) && `${p.id} ${p.name}`.toLowerCase().includes(query.toLowerCase()));
+  const mcus = [...new Set(catalog.targets.map(t => t.mcu))];
+  return <VStack gap={8}>
+    <SectionHead kicker="Hardware" title={`${mcus.length} MCUs, ${catalog.targets.length} boards, ${peripherals.length} peripherals`} />
+    <Grid columns={{minWidth: 220, max: 4}} gap={4}>{mcus.map(mcu => {
+      const info = BOARD_ART[mcu];
+      const targets = catalog.targets.filter(t => t.mcu === mcu);
+      return <VStack key={mcu} gap={3} padding={5} style={card}>
+        <VStack hAlign="center" padding={3} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-container)'}}>
+          {info && <img src={`${import.meta.env.BASE_URL}hardware/${info.img}.svg`} alt={`${mcu} board`} style={{width: '100%', height: '6rem', objectFit: 'contain'}} />}
+        </VStack>
+        <VStack gap={0.5}><Heading level={3}>{mcu}</Heading><Text type="code" size="xsm" color="secondary">{info?.isa} · {info?.emulator}</Text></VStack>
+        <HStack gap={1} wrap="wrap">{targets.map(t => <Text key={t.id} size="xsm" weight="medium" style={{padding: '2px 10px', borderRadius: 'var(--radius-full)', background: 'var(--embedgym-track)'}}>{t.framework} · {t.taskCount}</Text>)}</HStack>
+      </VStack>;
     })}</Grid>
-    <Section padding={0} paddingBlock={4} dividers={['top']}><VStack gap={4}>
-      <Heading level={2}>Components</Heading>
-      <TextInput label="Search components" value={query} onChange={setQuery} hasClear width="100%" />
-      <HStack gap={4} wrap="wrap"><Filter label="Categories" value={section} onChange={setSection} options={[...new Set(catalog.components.map(p => p.section))].map(value => ({value, label: value}))} /><Filter label="Hardware kind" value={kind} onChange={setKind} options={[{value: 'peripheral', label: '41 peripheral models'}, {value: 'support', label: 'Power, adapters & wireless endpoints'}]} /><Text role="status">{parts.length} entries</Text></HStack>
-      {!parts.length ? <Empty reset={() => {setQuery(''); setSection(''); setKind('');}} /> : <Grid columns={{minWidth: 280, max: 3}} gap={4}>{parts.map(part => <Card key={part.id} padding={4}><VStack gap={3}>
-        <PartStrip parts={[part.id]} /><Heading level={3}>{part.name}</Heading><Text type="supporting" color="accent">{part.section}</Text>
-        <Text type="supporting">{part.verified.length} / 6 targets verified</Text>
-        <Button label="Open model →" href={`#/component/${part.id}`} />
-      </VStack></Card>)}</Grid>}
-    </VStack></Section>
+    <VStack gap={2}>
+      <TextInput label="Search" isLabelHidden placeholder="Search peripherals" value={query} onChange={setQuery} hasClear width="100%" />
+      <Choice label="Category" value={section} onChange={setSection} options={[{value: '', label: 'All'}, ...[...new Set(peripherals.map(p => p.section))].map(v => ({value: v, label: `${v} · ${peripherals.filter(p => p.section === v).length}`}))]} />
+    </VStack>
+    {!parts.length ? <Empty reset={() => {setQuery(''); setSection('');}} /> : <Grid columns={{minWidth: 150, max: 6}} gap={3}>{parts.map(part => <ClickableCard key={part.id} label={part.name} href={`#/component/${part.id}`} padding={3} variant="transparent">
+      <VStack gap={2} hAlign="center">
+        <VStack hAlign="center" vAlign="center" style={{height: '4.5rem', width: '100%'}}>{artUrl(art, part.id) && <img src={artUrl(art, part.id)!} alt="" loading="lazy" style={{maxHeight: '100%', maxWidth: '100%', objectFit: 'contain'}} />}</VStack>
+        <Text size="xsm" weight="medium" justify="center" maxLines={2}>{part.name}</Text>
+      </VStack>
+    </ClickableCard>)}</Grid>}
   </VStack>;
 }
 
