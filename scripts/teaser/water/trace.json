@@ -1,0 +1,69 @@
+{
+  "elf": "build/code.ino.elf",
+  "hex": "build/code.ino.hex",
+  "source": "code/code.ino",
+  "out": "public/data/teaser/water.json",
+  "videoOffsetMs": 300,
+  "videoSeconds": 13.97,
+  "adcChannel": 2,
+  "lines": {
+    "loopFrom": 28,
+    "loopTo": 44,
+    "read": 29,
+    "button": 30,
+    "show": 42,
+    "wait": 43
+  },
+  "water": [
+    [
+      0,
+      0
+    ],
+    [
+      3.3,
+      0
+    ],
+    [
+      3.45,
+      230
+    ],
+    [
+      3.7,
+      305
+    ],
+    [
+      3.95,
+      380
+    ],
+    [
+      4.2,
+      530
+    ],
+    [
+      4.45,
+      700
+    ],
+    [
+      14,
+      700
+    ]
+  ],
+  "button": [
+    [
+      9.7,
+      9.96
+    ],
+    [
+      10.46,
+      10.72
+    ],
+    [
+      11.72,
+      11.98
+    ],
+    [
+      12.48,
+      12.74
+    ]
+  ]
+}

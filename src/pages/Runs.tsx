@@ -35,19 +35,19 @@ export default function Runs({catalog, runs, params}: {catalog: Catalog; runs: R
       <TextInput label="Search" isLabelHidden placeholder="Search tasks" type="search" value={query} onChange={change(setQuery)} hasClear width="100%" />
       <Choice label="Level" value={mode} onChange={change(setMode)} options={[{value: '', label: 'All levels'}, ...LEVELS.map(l => ({value: l.mode, label: l.name, color: l.color}))]} />
       <Choice label="Model" value={model} onChange={change(setModel)} options={modelChoices(catalog, 'All models')} />
-      <Choice label="Board" value={target} onChange={change(setTarget)} options={[{value: '', label: 'All boards'}, ...catalog.targets.map(t => ({value: t.id, label: TARGET_SHORT[t.id] ?? t.mcu}))]} />
+      <Choice label="Target" value={target} onChange={change(setTarget)} options={[{value: '', label: 'All targets'}, ...catalog.targets.map(t => ({value: t.id, label: TARGET_SHORT[t.id] ?? t.mcu}))]} />
       <HStack gap={2} wrap="wrap" hAlign="between" vAlign="center">
-        <Choice label="Outcome" value={outcome} onChange={change(setOutcome)} options={[{value: '', label: 'Any outcome'}, {value: 'pass', label: 'Solved'}, {value: 'fail', label: 'Failed'}, {value: 'recovered', label: 'Fixed by Full EmbedGym'}]} />
+        <Choice label="Outcome" value={outcome} onChange={change(setOutcome)} options={[{value: '', label: 'All'}, {value: 'pass', label: 'Passed'}, {value: 'fail', label: 'Failed'}, {value: 'recovered', label: 'Fixed in L3-I'}]} />
         <Choice label="Sort" value={sort} onChange={change(setSort)} options={[{value: 'task', label: 'A-Z'}, {value: 'cost', label: 'Cost'}, {value: 'steps', label: 'Steps'}]} />
       </HStack>
     </VStack>
-    <Text type="code" size="xsm" color="secondary" role="status">{filtered.length.toLocaleString()} runs</Text>
+    <Text type="code" size="sm" color="secondary" role="status">{filtered.length.toLocaleString()} runs</Text>
     {!filtered.length ? <Empty reset={reset} /> : <VStack padding={2} style={card}><Table data={tableRows} idKey="id" density="compact" hasHover columns={[
       {key: 'name', header: 'Task', width: proportional(2), renderCell: r => <Button label={r.name} variant="ghost" href={`#/run/${encodeURIComponent(r.id)}`} />},
       {key: 'model', header: 'Model', renderCell: r => shortModel(catalog.models[r.model])},
       {key: 'target', header: 'Board', renderCell: r => TARGET_SHORT[r.target] ?? r.target},
       {key: 'mode', header: 'Level', renderCell: r => levelName(r.mode)},
-      {key: 'verdict', header: 'Result', renderCell: r => <Text weight="semibold" style={{color: r.verdict === 'pass' ? 'var(--embedgym-verified)' : 'var(--color-text-secondary)'}}>{r.verdict === 'pass' ? 'Solved' : 'Failed'}</Text>},
+      {key: 'verdict', header: 'Result', renderCell: r => <Text weight="semibold" style={{color: r.verdict === 'pass' ? 'var(--embedgym-verified)' : 'var(--color-text-secondary)'}}>{r.verdict === 'pass' ? 'Pass' : 'Fail'}</Text>},
       {key: 'cost', header: 'Cost', renderCell: r => r.cost == null ? '-' : `$${r.cost.toFixed(4)}`},
       {key: 'rounds', header: 'Steps'},
     ]} /></VStack>}
@@ -63,7 +63,7 @@ export function RunPage({id, catalog}: {id: string; catalog: Catalog}) {
     <HStack><Button label="← All runs" href={`#/runs?task=${detail.task}&target=${detail.target}`} variant="ghost" /></HStack>
     <SectionHead kicker={`${shortModel(catalog.models[detail.model])} · ${TARGET_SHORT[detail.target] ?? detail.target} · ${LEVELS.find(l => l.mode === detail.mode)?.name}`} title={taskLabel(catalog, detail.task)} />
     <HStack gap={6} wrap="wrap" vAlign="center">
-      <Text weight="semibold" style={{color: detail.verdict === 'pass' ? 'var(--embedgym-verified)' : 'var(--color-text-secondary)'}}>{detail.verdict === 'pass' ? 'Solved' : 'Failed'}</Text>
+      <Text weight="semibold" style={{color: detail.verdict === 'pass' ? 'var(--embedgym-verified)' : 'var(--color-text-secondary)'}}>{detail.verdict === 'pass' ? 'Passed' : 'Failed'}</Text>
       <Text color="secondary">{detail.rounds ?? '-'} steps</Text>
       {detail.cost != null && <Text color="secondary">${detail.cost.toFixed(4)}</Text>}
     </HStack>

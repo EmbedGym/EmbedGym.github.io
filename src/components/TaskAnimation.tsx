@@ -35,8 +35,10 @@ const artTheme = {
 
 // The original demo cells are illustrations, never evidence of an agent run.
 // TraceCanvas uses only the shared circuit renderer, with no illustrative cell.
-export function CircuitScene({task, target, paused = false, time, traceComponent, traceValues, onDuration, onTime, onError}: {
+export function CircuitScene({task, target, paused = false, time, traceComponent, traceValues, cell: customCell, onDuration, onTime, onError}: {
   task: string; target: string; paused?: boolean; time?: number; traceComponent?: string | null; traceValues?: Record<string, Record<string, unknown>>;
+  /** Drives the task's circuit with this cell instead of its scripted demo (e.g. a recorded emulator trace). */
+  cell?: Cell;
   onDuration?: (duration: number) => void; onTime?: (time: number) => void; onError?: (message: string) => void;
 }) {
   const outer = useRef<HTMLDivElement>(null);
@@ -103,18 +105,21 @@ export function CircuitScene({task, target, paused = false, time, traceComponent
             if (saved.el[saved.property] !== value) saved.el[saved.property] = value;
           }
           for (const wire of circuit.wires) if (selected.current && [wire.start.componentId, wire.end.componentId].includes(selected.current)) view.glowWire(wire.id, 1);
-        }} : await registry.loadCell(board, task);
+        }} : customCell ?? await registry.loadCell(board, task);
         if (dead) return;
+        // mountCell draws the parts at 1:1 before it fits them to the cell; keep it hidden until then, then fade in.
+        root.style.opacity = '0';
         const result = await mountCell(root, circuit, cell);
         if (dead) {root.replaceChildren(); return;}
         seek.current = result.seek; duration = cell.duration; mounted = true;
         result.seek(0); root.dataset.ready = 'true';
+        root.style.transition = 'opacity 200ms ease-out'; requestAnimationFrame(() => {if (!dead) root.style.opacity = '';});
         callbacks.current.onDuration?.(duration);
         if (visible && !raf) raf = requestAnimationFrame(tick);
       })().catch(e => {if (!dead) {setError(e.message); callbacks.current.onError?.(e.message);}});
     }, {rootMargin: '100% 0px'}); near.observe(box);
     return () => {dead = true; abort.abort(); cancelAnimationFrame(raf); seen.disconnect(); near.disconnect(); resize.disconnect(); seek.current = null; resume.current = null; root.replaceChildren();};
-  }, [task, board, isTrace]);
+  }, [task, board, isTrace, customCell]);
   useEffect(() => {
     if (time !== undefined) clock.current = time;
     seek.current?.(time ?? clock.current);

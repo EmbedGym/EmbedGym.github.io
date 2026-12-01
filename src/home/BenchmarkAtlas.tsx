@@ -5,8 +5,7 @@ import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
 import {type Catalog, type Run, type Task, useData} from '../data';
 import {TaskAnimation} from '../components/TaskAnimation';
-import {BLUES, Choice, FigureFrame, LEVELS, Meter, SectionHead, card, fmtPct, passRate} from './shared';
-import {GradingPlayer} from './HowItWorks';
+import {BLUES, Choice, FigureFrame, LEVELS, Meter, SectionHead, card, fmtPct, passRate, rise, useReveal} from './shared';
 
 type GroupBy = 'application' | 'interface';
 type ColorBy = 'l3' | 'gain';
@@ -38,23 +37,27 @@ export function BenchmarkAtlas({catalog}: {catalog: Catalog}) {
     for (const t of catalog.tasks) map.set(t[groupBy], [...(map.get(t[groupBy]) ?? []), t]);
     return [...map].sort((a, b) => b[1].length - a[1].length).map(([name, tasks]) => [name, [...tasks].sort((a, b) => (value(b) ?? 0) - (value(a) ?? 0))] as const);
   }, [catalog, groupBy, stats, colorBy]);
+  const boards = new Set(catalog.targets.map(t => t.mcu)).size;
+  const instances = catalog.targets.reduce((a, t) => a + t.taskCount, 0);
   const task = catalog.tasks.find(t => t.id === selected)!;
   const target = PREFERRED_TARGET.find(id => task.targets.includes(id)) ?? task.targets[0];
   const taskRuns = runs.data?.filter(r => r.task === task.id) ?? [];
+  const [sideRef, sideSeen] = useReveal<HTMLDivElement>();
   return <VStack gap={8}>
-    <SectionHead kicker="05 · Benchmark" title={`${catalog.targets.reduce((a, t) => a + t.taskCount, 0)} tasks on six boards`} />
+    <SectionHead kicker="EmbedGym-Bench" title={`${instances} tasks across ${boards} boards`}
+      caption="Cross-platform embedded tasks across 6 board–framework targets, graded automatically on hardware behavior." />
     <Grid columns={{minWidth: 340, max: 2}} gap={6}>
       <FigureFrame controls={<>
         <Choice label="Group by" value={groupBy} onChange={v => setGroupBy(v as GroupBy)} options={[{value: 'application', label: 'Domain'}, {value: 'interface', label: 'Interface'}]} />
-        <Choice label="Shade by" value={colorBy} onChange={v => setColorBy(v as ColorBy)} options={[{value: 'l3', label: 'Hardest'}, {value: 'gain', label: 'Most helped'}]} />
+        <Choice label="Color by" value={colorBy} onChange={v => setColorBy(v as ColorBy)} options={[{value: 'l3', label: 'Difficulty'}, {value: 'gain', label: 'L3-I gain'}]} />
       </>}>
         <HStack gap={2} vAlign="center">
-          <Text type="supporting" size="xsm">{colorBy === 'l3' ? 'easy' : 'little help'}</Text>
-          <HStack gap={0.5}>{RAMP.map(c => <svg key={c} width="16" height="8" aria-hidden="true"><rect width="16" height="8" rx="2" fill={c} /></svg>)}</HStack>
-          <Text type="supporting" size="xsm">{colorBy === 'l3' ? 'hard' : 'big gain'}</Text>
+          <Text type="supporting" size="sm">{colorBy === 'l3' ? 'harder' : 'larger gain'}</Text>
+          <HStack gap={0.5}>{[...RAMP].reverse().map(c => <svg key={c} width="16" height="8" aria-hidden="true"><rect width="16" height="8" rx="2" fill={c} /></svg>)}</HStack>
+          <Text type="supporting" size="sm">{colorBy === 'l3' ? 'easier' : 'smaller gain'}</Text>
         </HStack>
         <VStack gap={4}>{groups.map(([name, tasks]) => <VStack key={name} gap={2}>
-          <HStack gap={2} vAlign="center"><Text size="sm" weight="semibold">{name}</Text><Text type="code" size="xsm" color="secondary">{tasks.length}</Text></HStack>
+          <HStack gap={2} vAlign="center"><Text size="sm" weight="semibold">{name}</Text><Text type="code" size="sm" color="secondary">{tasks.length}</Text></HStack>
           <HStack gap={0.5} wrap="wrap">{tasks.map(t => {
             const v = value(t), sel = t.id === selected;
             return <VStack key={t.id} role="button" tabIndex={0} aria-label={t.name} aria-pressed={sel}
@@ -65,7 +68,7 @@ export function BenchmarkAtlas({catalog}: {catalog: Catalog}) {
           })}</HStack>
         </VStack>)}</VStack>
       </FigureFrame>
-      <VStack gap={4} padding={6} style={{...card, minWidth: 0}}>
+      <VStack ref={sideRef} gap={4} padding={6} style={{...card, minWidth: 0, ...rise(sideSeen, 1)}}>
         <Heading level={3}>{task.name}</Heading>
         <VStack padding={2} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-container)'}}>
           <TaskAnimation key={`${task.id}/${target}`} task={task.id} target={target} compact bare />
@@ -73,14 +76,13 @@ export function BenchmarkAtlas({catalog}: {catalog: Catalog}) {
         <VStack gap={2}>{LEVELS.map(l => {
           const v = passRate(taskRuns.filter(r => r.mode === l.mode));
           return <HStack key={l.mode} gap={3} vAlign="center">
-            <Text size="xsm" color="secondary" style={{width: '8rem'}}>{l.name}</Text>
+            <Text size="sm" color="secondary" style={{width: '8rem'}}>{l.name}</Text>
             <VStack style={{flex: 1}}><Meter value={v ?? 0} color={l.color} /></VStack>
-            <Text size="xsm" weight="semibold" hasTabularNumbers style={{width: '2.6rem', textAlign: 'end'}}>{fmtPct(v, 0)}</Text>
+            <Text size="sm" weight="semibold" hasTabularNumbers style={{width: '2.6rem', textAlign: 'end'}}>{fmtPct(v, 0)}</Text>
           </HStack>;
         })}</VStack>
         <HStack><Button label="Open task →" variant="secondary" href={`#/task/${task.id}`} /></HStack>
       </VStack>
     </Grid>
-    <GradingPlayer />
   </VStack>;
 }

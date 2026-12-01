@@ -16,21 +16,50 @@ export type Baseline = {method: string; setting: string; model: string; target: 
 // Small indexes are shared, detail artifacts load on demand. Failed fetches are
 // evicted so retry works; late requests can never overwrite a newer selection.
 const cache = new Map<string, Promise<unknown>>();
+
+// Download progress per path: bytes received, and the total when the host states it for the bytes
+// we read (a Content-Length with no Content-Encoding); null total means the size is unknown.
+type Progress = {loaded: number; total: number | null};
+const progress = new Map<string, Progress>();
+const listeners = new Set<() => void>();
+const report = (path: string, p: Progress) => {progress.set(path, p); listeners.forEach(l => l());};
+export function useLoadProgress(path: string | null) {
+  const [, tick] = useState(0);
+  useEffect(() => {const l = () => tick(n => n + 1); listeners.add(l); return () => {listeners.delete(l);};}, []);
+  return path ? loadProgress(path) : undefined;
+}
+export const loadProgress = (path: string) => progress.get(path);
+async function readBytes(path: string, response: Response) {
+  const length = Number(response.headers.get('content-length'));
+  const total = !response.headers.get('content-encoding') && length > 0 ? length : null;
+  if (!response.body) return new Uint8Array(await response.arrayBuffer());
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  report(path, {loaded, total});
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    chunks.push(value); loaded += value.length;
+    report(path, {loaded, total: total && Math.max(total, loaded)});
+  }
+  const bytes = new Uint8Array(loaded);
+  let at = 0;
+  for (const c of chunks) {bytes.set(c, at); at += c.length;}
+  return bytes;
+}
+
 export function loadData<T>(path: string): Promise<T> {
   if (!cache.has(path)) {
     const pending = fetch(`${import.meta.env.BASE_URL}data/${path}`).then(async response => {
       if (!response.ok) throw new Error(`Could not load ${path} (${response.status}).`);
-      if (path.endsWith('.gz')) {
-        // Vite serves .gz with Content-Encoding, so fetch already decompresses
-        // it. Static hosts may serve the file verbatim. Inspect the gzip magic
-        // bytes rather than decompressing twice or relying on host headers.
-        const buffer = await response.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
-        if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(bytes));
-        if (typeof DecompressionStream === 'undefined') throw new Error('This browser needs gzip stream support to open the research archive. Please use a current browser.');
-        return JSON.parse(await new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
-      }
-      return response.json();
+      const bytes = await readBytes(path, response);
+      // Vite serves .gz with Content-Encoding, so fetch already decompresses it. Static hosts may
+      // serve the file verbatim. Inspect the gzip magic bytes rather than decompressing twice or
+      // relying on host headers.
+      if (!path.endsWith('.gz') || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(bytes));
+      if (typeof DecompressionStream === 'undefined') throw new Error('This browser needs gzip stream support to open the research archive. Please use a current browser.');
+      return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
     }).catch(error => {cache.delete(path); throw error;});
     if (cache.size >= 96) {
       const oldest = [...cache.keys()].find(key => key !== 'catalog.json' && key !== 'runs.json.gz');

@@ -1,10 +1,12 @@
-import type {ReactNode} from 'react';
+import {useEffect, useState, type ReactNode} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
 import {Selector} from '@astryxdesign/core/Selector';
 import {Section} from '@astryxdesign/core/Section';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
+import {ProgressBar} from '@astryxdesign/core/ProgressBar';
+import {useLoadProgress} from '../data';
 
 export function Intro({eyebrow, title, children}: {eyebrow?: string; title: string; children?: ReactNode}) {
   return <VStack gap={3}>{eyebrow && <Text type="label" color="accent">{eyebrow}</Text>}<Heading level={1} type="display-2">{title}</Heading>{children && <Text color="secondary">{children}</Text>}</VStack>;
@@ -16,8 +18,23 @@ export function Filter({label, value, onChange, options, all = true}: {label: st
   return <Selector label={label} value={value} onChange={onChange} hasSearch={options.length > 8}
     options={all ? [{value: '', label: `All ${label.toLowerCase()}`}, ...options] : options} />;
 }
-export function LoadState({error, retry}: {error?: string; retry?: () => void}) {
-  return <Section padding={0} paddingBlock={6}><VStack gap={3} role="status"><Text>{error ?? 'Loading research data…'}</Text>{error && retry && <Button label="Try again" onClick={retry} />}</VStack></Section>;
+/**
+ * While data loads: an empty page-height area with a progress bar in the middle (sliding when the
+ * size is unknown), which fades in only if loading takes longer than a moment.
+ */
+export function LoadState({error, retry, path = null}: {error?: string; retry?: () => void; path?: string | null}) {
+  const p = useLoadProgress(path);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {const t = window.setTimeout(() => setSlow(true), 400); return () => window.clearTimeout(t);}, []);
+  return <Section padding={0} variant="transparent">
+    <VStack gap={3} hAlign="center" vAlign="center" role="status" style={{minHeight: 'calc(100dvh - 14rem)', opacity: error || slow ? 1 : 0, transition: 'opacity 300ms ease-out'}}>
+      {error ? <><Text color="secondary">{error}</Text>{retry && <Button label="Try again" onClick={retry} />}</>
+        : <VStack gap={2} style={{width: 'min(16rem, 70%)'}}>
+          <ProgressBar label="Loading" isLabelHidden isIndeterminate={!p?.total} value={p?.total ? 100 * p.loaded / p.total : 0} />
+          <Text type="code" size="sm" color="secondary" hasTabularNumbers style={{textAlign: 'center'}}>{p?.total ? `${Math.round(100 * p.loaded / p.total)}%` : p?.loaded ? `${(p.loaded / 1e6).toFixed(1)} MB` : 'Loading'}</Text>
+        </VStack>}
+    </VStack>
+  </Section>;
 }
 export function Empty({reset}: {reset: () => void}) {
   return <VStack gap={3} paddingBlock={6}><Heading level={2}>No matches</Heading><Button label="Clear filters" onClick={reset} /></VStack>;

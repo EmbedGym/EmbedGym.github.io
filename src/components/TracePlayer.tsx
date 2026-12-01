@@ -49,8 +49,8 @@ export function TracePlayer({detail}: {detail: RunDetail}) {
       <VStack gap={3} style={{flex: '1.3 1 26rem', minWidth: 0, position: narrow ? 'static' : 'sticky', top: '5rem'}}>
         <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
           <HStack gap={2} vAlign="center">
-            <Text type="code" size="xsm" weight="semibold" style={{color: kindOf(event).color}}>{kindOf(event).mark} {labelOf(event)}</Text>
-            {event.version != null && <Text type="code" size="xsm" color="secondary">v{event.version}</Text>}
+            <Text type="code" size="sm" weight="semibold" style={{color: kindOf(event).color}}>{kindOf(event).mark} {labelOf(event)}</Text>
+            {event.version != null && <Text type="code" size="sm" color="secondary">v{event.version}</Text>}
           </HStack>
           <Choice label="View" value={view} onChange={v => setView(v as 'board' | 'code')} options={[{value: 'board', label: 'Board'}, {value: 'code', label: 'Code'}]} />
         </HStack>
@@ -62,26 +62,26 @@ export function TracePlayer({detail}: {detail: RunDetail}) {
           return <HStack key={e.id} gap={3} vAlign="start" role="listitem" onMouseEnter={() => pick(i)} style={{cursor: 'default'}}>
             <VStack hAlign="center" style={{alignSelf: 'stretch', width: 26, flexShrink: 0}}>
               <VStack hAlign="center" vAlign="center" style={{width: 26, height: 26, borderRadius: 26, flexShrink: 0, background: on ? k.color : 'var(--embedgym-track)', transition: 'background 150ms'}}>
-                <Text size="xsm" weight="semibold" style={{color: on ? 'white' : k.color}}>{k.mark}</Text>
+                <Text size="sm" weight="semibold" style={{color: on ? 'white' : k.color}}>{k.mark}</Text>
               </VStack>
               {!last && <VStack style={{flex: 1, width: 2, background: 'var(--embedgym-grid)', marginBlock: 3}} />}
             </VStack>
             <VStack gap={0.5} paddingBlockEnd={3} padding={1} style={{flex: 1, minWidth: 0, borderRadius: 'var(--radius-element)', background: on ? 'var(--embedgym-highlight)' : undefined, transition: 'background 150ms'}}>
               <HStack gap={2} vAlign="center">
                 <Text size="sm" weight="semibold">{labelOf(e)}</Text>
-                {e.step?.kind === 'compile' && <Text size="xsm" style={{color: e.step.ok ? 'var(--embedgym-verified)' : 'var(--embedgym-signal)'}}>{e.step.ok ? 'ok' : 'error'}</Text>}
+                {e.step?.kind === 'compile' && <Text size="sm" style={{color: e.step.ok ? 'var(--embedgym-verified)' : 'var(--embedgym-signal)'}}>{e.step.ok ? 'ok' : 'error'}</Text>}
               </HStack>
-              {on && <Text size="xsm" color="secondary" textWrap="pretty">{firstSentence(e.thought)}</Text>}
+              {on && <Text size="sm" color="secondary" textWrap="pretty">{firstSentence(e.thought)}</Text>}
             </VStack>
           </HStack>;
         })}
         <HStack gap={3} vAlign="start" paddingBlockStart={1}>
           <VStack hAlign="center" vAlign="center" style={{width: 26, height: 26, borderRadius: 26, flexShrink: 0, background: detail.verdict === 'pass' ? 'var(--embedgym-verified)' : 'var(--embedgym-slate-3)'}}>
-            <Text size="xsm" weight="semibold" style={{color: 'white'}}>{detail.verdict === 'pass' ? '✓' : '✕'}</Text>
+            <Text size="sm" weight="semibold" style={{color: 'white'}}>{detail.verdict === 'pass' ? '✓' : '✕'}</Text>
           </VStack>
           <VStack gap={1} style={{minWidth: 0}}>
-            <Text size="sm" weight="semibold">{detail.verdict === 'pass' ? 'Passes the hidden test' : 'Fails the hidden test'}</Text>
-            {detail.failing.slice(0, 3).map(f => <Text key={f} type="code" size="xsm" color="secondary" style={{overflowWrap: 'anywhere'}}>{f.replace(/^\[FAIL\]\s*/, '')}</Text>)}
+            <Text size="sm" weight="semibold">{detail.verdict === 'pass' ? 'Passed test' : 'Failed test'}</Text>
+            {detail.failing.slice(0, 3).map(f => <Text key={f} type="code" size="sm" color="secondary" style={{overflowWrap: 'anywhere'}}>{f.replace(/^\[FAIL\]\s*/, '')}</Text>)}
           </VStack>
         </HStack>
       </VStack>
@@ -117,12 +117,12 @@ function Stage({event, detail}: {event: TraceEvent; detail: RunDetail}) {
       <VStack style={{height: 4, borderRadius: 4, background: 'var(--embedgym-track)', overflow: 'hidden'}}><VStack style={{width: `${100 * time / duration}%`, height: '100%', background: 'var(--embedgym-signal)'}} /></VStack>
       <VStack gap={0.5} padding={3} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-element)', minHeight: '9rem'}}>
         {lines.slice(-7).map((l, i) => <HStack key={i} gap={3}>
-          <Text type="code" size="xsm" color="secondary" hasTabularNumbers style={{width: '4.5rem', flexShrink: 0}}>{(l.t / 1000).toFixed(2)}s</Text>
-          <Text type="code" size="xsm" style={{color: l.kind === 'action' ? (l.text.startsWith('read') ? 'var(--embedgym-l3)' : 'var(--embedgym-signal)') : undefined, overflowWrap: 'anywhere'}}>{l.text}</Text>
+          <Text type="code" size="sm" color="secondary" hasTabularNumbers style={{width: '4.5rem', flexShrink: 0}}>{(l.t / 1000).toFixed(2)}s</Text>
+          <Text type="code" size="sm" style={{color: l.kind === 'action' ? (l.text.startsWith('read') ? 'var(--embedgym-l3)' : 'var(--embedgym-signal)') : undefined, overflowWrap: 'anywhere'}}>{l.text}</Text>
         </HStack>)}
       </VStack>
     </>}
-    {compile && <Text type="code" size="xsm" style={{whiteSpace: 'pre-wrap', color: compile.ok ? 'var(--embedgym-verified)' : 'var(--embedgym-signal)'}}>{compile.ok ? 'Compiled' : compile.excerpt.split('\n').slice(0, 6).join('\n')}</Text>}
+    {compile && <Text type="code" size="sm" style={{whiteSpace: 'pre-wrap', color: compile.ok ? 'var(--embedgym-verified)' : 'var(--embedgym-signal)'}}>{compile.ok ? 'Compiled' : compile.excerpt.split('\n').slice(0, 6).join('\n')}</Text>}
   </VStack>;
 }
 
@@ -131,6 +131,6 @@ function CodeView({event, trace}: {event: TraceEvent; trace: ReturnType<typeof b
   const version = trace.versions.find(v => v.n === event.version);
   const previous = trace.versions.find(v => v.n === (event.version ?? 0) - 1);
   const diff = previous?.source != null && version?.source != null ? lineDiff(previous.source, version.source) : null;
-  if (version?.source == null) return <VStack padding={4} style={card}><Text color="secondary">{version ? 'This version could not be reconstructed from the trace.' : 'No code yet at this step.'}</Text></VStack>;
+  if (version?.source == null) return <VStack padding={4} style={card}><Text color="secondary">{version ? 'Code not available at this step.' : 'No code yet at this step.'}</Text></VStack>;
   return <CodeBlock code={diff ?? version.source} language="cpp" isDiff={diff != null} title={diff ? `v${previous!.n} → v${version.n}` : `v${version.n}`} width="100%" maxHeight="var(--embedgym-code-height)" hasLineNumbers={diff == null} isWrapped />;
 }

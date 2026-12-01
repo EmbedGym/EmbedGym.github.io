@@ -4,23 +4,23 @@ import {Grid} from '@astryxdesign/core/Grid';
 import {Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
 import {Slider} from '@astryxdesign/core/Slider';
-import {type Catalog, type RunDetail, type TaskDetail, useData} from '../data';
+import {type Catalog, type TaskDetail, useData} from '../data';
 import {TaskAnimation} from '../components/TaskAnimation';
 import {PartArt} from '../components/HardwareArt';
-import {Choice, FigureFrame, LEVELS, MEDIA, SectionHead, card, runHref, useReducedMotion} from './shared';
+import {Choice, FigureFrame, MEDIA, SectionHead, card, rise, useReducedMotion, useReveal} from './shared';
 
 type RegionId = 'mcu' | 'parts' | 'circuit' | 'network' | 'set' | 'do' | 'read' | 'clock' | 'bench';
 // Boxes in the architecture figure's own 1454 × 608 coordinate space.
 const REGIONS: {id: RegionId; label: string; line: string; example?: string; box: [number, number, number, number]}[] = [
-  {id: 'mcu', label: 'MCU emulation', line: 'The exact binary that would be flashed runs on instruction-level emulators.', box: [32, 92, 540, 150]},
-  {id: 'parts', label: 'Peripheral models', line: '41 sensors, displays and actuators answer the firmware over pins and buses.', box: [32, 282, 540, 78]},
-  {id: 'circuit', label: 'Circuit simulation', line: 'Resistors, knobs and analog sensors are solved as a real circuit.', box: [32, 376, 540, 78]},
-  {id: 'network', label: 'Network devices', line: 'WiFi servers, MQTT brokers and a BLE phone talk to the firmware.', box: [32, 470, 540, 106]},
-  {id: 'set', label: 'set', line: 'Change a sensor reading at a chosen time.', example: '2s   set gas.voltage = 2', box: [640, 92, 476, 151]},
-  {id: 'do', label: 'do', line: 'Press a button, touch a pad, connect a phone.', example: '0.5s do button.down', box: [640, 259, 476, 151]},
-  {id: 'read', label: 'read', line: 'Check what an LED, LCD or relay is doing right now.', example: '1s   read lcd.row0 → "23.7 C"', box: [640, 425, 476, 151]},
-  {id: 'clock', label: 'Virtual clock', line: 't = 0 at setup(), millisecond steps, identical timing on every board.', box: [1168, 16, 270, 318]},
-  {id: 'bench', label: 'Benchmark', line: '598 tasks, each graded by a hidden timed test on hardware state.', box: [1168, 358, 270, 234]},
+  {id: 'mcu', label: 'MCU emulators', line: 'Runs compiled binaries on avr8js, QEMU, and Renode.', box: [32, 92, 540, 150]},
+  {id: 'parts', label: 'Peripherals', line: '41 simulated sensors, displays, and actuators.', box: [32, 282, 540, 78]},
+  {id: 'circuit', label: 'Circuit solver', line: 'Simulates analog circuits like resistors and knobs.', box: [32, 376, 540, 78]},
+  {id: 'network', label: 'Networking', line: 'Simulated WiFi, MQTT, and BLE endpoints.', box: [32, 470, 540, 106]},
+  {id: 'set', label: 'set', line: 'Change a sensor value at a chosen time.', example: '2s   set gas.voltage = 2', box: [640, 92, 476, 151]},
+  {id: 'do', label: 'do', line: 'Trigger an input like a button press or BLE event.', example: '0.5s do button.down', box: [640, 259, 476, 151]},
+  {id: 'read', label: 'read', line: 'Inspect pin, LED, or screen output.', example: '1s   read lcd.row0 → "23.7 C"', box: [640, 425, 476, 151]},
+  {id: 'clock', label: 'Virtual clock', line: 'Shared millisecond clock across all boards.', box: [1168, 16, 270, 318]},
+  {id: 'bench', label: 'Benchmark', line: '598 tasks graded automatically on hardware behavior.', box: [1168, 358, 270, 234]},
 ];
 const BOARD_INFO = [
   {mcu: 'ATmega328P', img: 'arduino-uno.svg', emulator: 'avr8js'},
@@ -31,9 +31,10 @@ const BOARD_INFO = [
 
 export function HowItWorks({catalog}: {catalog: Catalog}) {
   const [region, setRegion] = useState<RegionId | null>(null);
+  const [archRef, archSeen] = useReveal<HTMLDivElement>();
   return <VStack gap={8}>
-    <SectionHead kicker="02 · EmbedGym" title="A virtual board the agent can poke" />
-    <VStack padding={4} style={{...card, position: 'relative'}} onMouseLeave={() => setRegion(null)}>
+    <SectionHead kicker="Architecture" title="How EmbedGym works" />
+    <VStack ref={archRef} padding={4} style={{...card, position: 'relative', ...rise(archSeen)}} onMouseLeave={() => setRegion(null)}>
       <ArchFigure region={region} onSelect={setRegion} />
       <RegionDetail region={region} catalog={catalog} />
     </VStack>
@@ -65,7 +66,7 @@ function RegionDetail({region, catalog}: {region: RegionId | null; catalog: Cata
   let visual = null;
   if (region === 'mcu') visual = <HStack gap={6} wrap="wrap">{BOARD_INFO.map(b => <VStack key={b.mcu} gap={1} hAlign="center">
     <img src={`${import.meta.env.BASE_URL}boards/${b.img}`} alt="" style={{height: '3.2rem', objectFit: 'contain'}} />
-    <Text size="xsm" weight="medium">{b.mcu}</Text><Text type="code" size="xsm" color="secondary">{b.emulator}</Text>
+    <Text size="sm" weight="medium">{b.mcu}</Text><Text type="code" size="sm" color="secondary">{b.emulator}</Text>
   </VStack>)}</HStack>;
   if (region === 'parts') visual = <HStack gap={2} wrap="wrap" vAlign="center">
     {peripherals.slice(0, 16).map(p => <PartArt key={p.id} id={p.id} height="2.6rem" maxWidth="4rem" label={p.name} />)}
@@ -77,7 +78,7 @@ function RegionDetail({region, catalog}: {region: RegionId | null; catalog: Cata
     style={{position: 'absolute', insetInline: 'var(--spacing-6)', [below ? 'bottom' : 'top']: 'var(--spacing-6)', pointerEvents: 'none', zIndex: 2,
       ...card, boxShadow: 'var(--shadow-high)'}}>
     <VStack gap={1} style={{flex: '1 1 16rem'}}>
-      <Text type="code" size="xsm" color="accent" weight="semibold" style={{textTransform: 'uppercase', letterSpacing: '0.06em'}}>{r.label}</Text>
+      <Text type="code" size="sm" color="accent" weight="semibold" style={{textTransform: 'uppercase', letterSpacing: '0.06em'}}>{r.label}</Text>
       <Text type="large" textWrap="pretty">{r.line}</Text>
     </VStack>
     {visual}
@@ -126,7 +127,7 @@ export function GradingPlayer({fixedTask, target = 'atmega328p_arduino'}: {fixed
     const box = list.current, row = box?.querySelector<HTMLElement>(`[data-row="${current}"]`);
     if (box && row) box.scrollTop = Math.max(0, row.offsetTop - box.clientHeight / 2);
   }, [current]);
-  return <FigureFrame title={fixedTask ? 'Hidden test' : 'How a task is graded'}
+  return <FigureFrame title={fixedTask ? 'Automated test' : 'Automated grading'}
     controls={fixedTask ? undefined : <Choice label="Task" value={task} onChange={setTask} options={PLAY_TASKS.map(p => ({value: p.id, label: p.label}))} />}>
     <Grid columns={{minWidth: 300, max: 2}} gap={6}>
       <VStack padding={2} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-container)'}}>
@@ -143,68 +144,14 @@ export function GradingPlayer({fixedTask, target = 'atmega328p_arduino'}: {fixed
             const past = e.at <= t;
             return <HStack key={i} data-row={i} gap={3} paddingBlock={1} paddingInline={2} vAlign="center"
               style={{background: i === current ? 'var(--color-background-card)' : undefined, boxShadow: i === current ? 'var(--embedgym-card-shadow)' : undefined, borderRadius: 'var(--radius-element)', opacity: past ? 1 : 0.45, transition: 'opacity 200ms'}}>
-              <Text type="code" size="xsm" hasTabularNumbers color="secondary" style={{width: '3rem', flexShrink: 0}}>{(e.at / 1000).toFixed(1)}s</Text>
-              <Text type="code" size="xsm" weight="semibold" justify="center" style={{width: '3.6rem', flexShrink: 0, color: VERB_COLOR[e.verb], background: `color-mix(in srgb, ${VERB_COLOR[e.verb]} 12%, transparent)`, borderRadius: 'var(--radius-full)', paddingBlock: 1}}>{e.verb === 'expect' ? 'check' : e.verb}</Text>
-              <Text type="code" size="xsm" maxLines={1}>{e.text}</Text>
-              {e.verb === 'expect' && past && <Text size="xsm" style={{marginInlineStart: 'auto', color: 'var(--embedgym-verified)'}}>✓</Text>}
+              <Text type="code" size="sm" hasTabularNumbers color="secondary" style={{width: '3rem', flexShrink: 0}}>{(e.at / 1000).toFixed(1)}s</Text>
+              <Text type="code" size="sm" weight="semibold" justify="center" style={{width: '3.6rem', flexShrink: 0, color: VERB_COLOR[e.verb], background: `color-mix(in srgb, ${VERB_COLOR[e.verb]} 12%, transparent)`, borderRadius: 'var(--radius-full)', paddingBlock: 1}}>{e.verb === 'expect' ? 'check' : e.verb}</Text>
+              <Text type="code" size="sm" maxLines={1}>{e.text}</Text>
+              {e.verb === 'expect' && past && <Text size="sm" style={{marginInlineStart: 'auto', color: 'var(--embedgym-verified)'}}>✓</Text>}
             </HStack>;
           })}
         </VStack>
       </VStack>
     </Grid>
-  </FigureFrame>;
-}
-
-/* ---------- the same task at all three levels ---------- */
-const clip = (text: string, lines: number) => {const all = text.split('\n'); return all.length > lines ? `${all.slice(0, lines).join('\n')}\n…` : text.length > 400 ? `${text.slice(0, 400)}…` : text;};
-const EXAMPLES = [
-  {label: 'Nightlight', task: 'photoresistor_nightlight', target: 'atmega328p_arduino', model: 'openai__gpt-6.1-sol'},
-  {label: 'LCD brightness', task: 'lcd1602_auto_brightness_control', target: 'atmega328p_arduino', model: 'openai__gpt-5.6-sol'},
-  {label: 'UV sensor', task: 'ltr390_measure_both', target: 'esp32s3_espidf', model: 'openai__gpt-5.6-sol'},
-  {label: 'Gas alarm', task: 'mq2_gas_leak_detector', target: 'esp32s3_espidf', model: 'nvidia__nemotron-3.5-super-vl'},
-];
-export function LevelCompare({catalog}: {catalog: Catalog}) {
-  const [example, setExample] = useState(EXAMPLES[0].task);
-  const [level, setLevel] = useState<string>('sim');
-  const ex = EXAMPLES.find(e => e.task === example)!;
-  const detail = useData<RunDetail>(`runs/${ex.target}/${level}/${ex.model}/${ex.task}.json.gz`);
-  const pass = detail.data?.verdict === 'pass';
-  return <FigureFrame title="Same task, same model, three levels" caption={`${catalog.models[ex.model]} · ${catalog.tasks.find(t => t.id === ex.task)?.name}`}
-    controls={<Choice label="Example" value={example} onChange={setExample} options={EXAMPLES.map(e => ({value: e.task, label: e.label}))} />}>
-    <HStack gap={3} hAlign="between" vAlign="center" wrap="wrap">
-      <Choice label="Level" size="md" value={level} onChange={setLevel} options={LEVELS.map(l => ({value: l.mode, label: l.name, color: l.color}))} />
-      {detail.data && <HStack gap={3} vAlign="center">
-        <Text weight="semibold" style={{color: pass ? 'var(--embedgym-verified)' : 'var(--color-text-secondary)'}}>{pass ? '✓ Passes the hidden test' : '✕ Fails the hidden test'}</Text>
-        <Button size="sm" variant="ghost" label="Full replay →" href={runHref({target: ex.target, mode: level, model: ex.model, task: ex.task})} />
-      </HStack>}
-    </HStack>
-    {!detail.data ? <Text type="supporting" role="status">{detail.error ?? 'Loading…'}</Text> : <VStack gap={0}>
-      {detail.data.steps.map((step, si) => {
-        const call = step.calls[0];
-        const thought = step.text.replace(/^#+\s*THOUGHT\s*/i, '').split(/(?<=[.!?])\s/)[0];
-        const command = call ? (call.command.match(/^(vlx-run|embedgym-run)[^\n]*\n([\s\S]*?)\nEOF/m)?.[0] ?? call.command.split('\n')[0]) : '';
-        // Hardware steps: only what the agent saw come back. Other steps: just the first command line.
-        const output = call?.hardware ? (call.output ?? '').split('\n').filter(l => /read .*=/.test(l)).slice(0, 4).join('\n') : '';
-        const hw = call?.hardware;
-        const last = si === detail.data!.steps.length - 1;
-        return <HStack key={step.index} gap={4} vAlign="start">
-          <VStack hAlign="center" style={{alignSelf: 'stretch', width: 28, flexShrink: 0}}>
-            <VStack hAlign="center" vAlign="center" style={{width: 28, height: 28, borderRadius: 28, flexShrink: 0, background: hw ? 'color-mix(in srgb, var(--embedgym-signal) 14%, white)' : 'var(--embedgym-track)'}}>
-              <Text type="code" size="xsm" weight="semibold" style={{color: hw ? 'var(--embedgym-signal)' : 'var(--color-text-secondary)'}}>{step.index}</Text>
-            </VStack>
-            {!last && <VStack style={{flex: 1, width: 2, background: 'var(--embedgym-grid)', marginBlock: 4}} />}
-          </VStack>
-          <HStack gap={4} wrap="wrap" vAlign="start" style={{flex: 1, minWidth: 0}}>
-            <VStack gap={1} paddingBlockEnd={4} style={{flex: '1 1 14rem', minWidth: 0}}>
-              <Text textWrap="pretty">{thought}</Text>
-            </VStack>
-            {call && <VStack gap={2} padding={3} style={{flex: '1.4 1 18rem', background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-element)', minWidth: 0, marginBlockEnd: 'var(--spacing-4)'}}>
-              <Text type="code" size="xsm" style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{hw ? clip(command.split('\n').slice(1).filter(l => l !== 'EOF').join('\n'), 4) : clip(command, 1)}</Text>
-              {output && <Text type="code" size="xsm" color="secondary" style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', borderTop: '1px dashed var(--embedgym-card-border)', paddingTop: 'var(--spacing-2)'}}>{output}</Text>}
-            </VStack>}
-          </HStack>
-        </HStack>;
-      })}
-    </VStack>}
   </FigureFrame>;
 }

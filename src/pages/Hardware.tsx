@@ -31,7 +31,7 @@ export default function Hardware({catalog}: {catalog: Catalog}) {
   const parts = peripherals.filter(p => (!section || p.section === section) && `${p.id} ${p.name}`.toLowerCase().includes(query.toLowerCase()));
   const mcus = [...new Set(catalog.targets.map(t => t.mcu))];
   return <VStack gap={8}>
-    <SectionHead kicker="Hardware" title={`${mcus.length} MCUs, ${catalog.targets.length} boards, ${peripherals.length} peripherals`} />
+    <SectionHead kicker="Hardware" title={`${mcus.length} boards, ${catalog.targets.length} targets, ${peripherals.length} peripherals`} />
     <Grid columns={{minWidth: 220, max: 4}} gap={4}>{mcus.map(mcu => {
       const info = BOARD_ART[mcu];
       const targets = catalog.targets.filter(t => t.mcu === mcu);
@@ -39,8 +39,8 @@ export default function Hardware({catalog}: {catalog: Catalog}) {
         <VStack hAlign="center" padding={3} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-container)'}}>
           {info && <img src={`${import.meta.env.BASE_URL}hardware/${info.img}.svg`} alt={`${mcu} board`} style={{width: '100%', height: '6rem', objectFit: 'contain'}} />}
         </VStack>
-        <VStack gap={0.5}><Heading level={3}>{mcu}</Heading><Text type="code" size="xsm" color="secondary">{info?.isa} · {info?.emulator}</Text></VStack>
-        <HStack gap={1} wrap="wrap">{targets.map(t => <Text key={t.id} size="xsm" weight="medium" style={{padding: '2px 10px', borderRadius: 'var(--radius-full)', background: 'var(--embedgym-track)'}}>{t.framework} · {t.taskCount}</Text>)}</HStack>
+        <VStack gap={0.5}><Heading level={3}>{mcu}</Heading><Text type="code" size="sm" color="secondary">{info?.isa} · {info?.emulator}</Text></VStack>
+        <HStack gap={1} wrap="wrap">{targets.map(t => <Text key={t.id} size="sm" weight="medium" style={{padding: '2px 10px', borderRadius: 'var(--radius-full)', background: 'var(--embedgym-track)'}}>{t.framework} · {t.taskCount}</Text>)}</HStack>
       </VStack>;
     })}</Grid>
     <VStack gap={2}>
@@ -50,7 +50,7 @@ export default function Hardware({catalog}: {catalog: Catalog}) {
     {!parts.length ? <Empty reset={() => {setQuery(''); setSection('');}} /> : <Grid columns={{minWidth: 150, max: 6}} gap={3}>{parts.map(part => <ClickableCard key={part.id} label={part.name} href={`#/component/${part.id}`} padding={3} variant="transparent">
       <VStack gap={2} hAlign="center">
         <PartArt id={part.id} height="4.5rem" />
-        <Text size="xsm" weight="medium" justify="center" maxLines={2}>{part.name}</Text>
+        <Text size="sm" weight="medium" justify="center" maxLines={2}>{part.name}</Text>
       </VStack>
     </ClickableCard>)}</Grid>}
   </VStack>;
@@ -77,7 +77,7 @@ export function ComponentPage({id, catalog}: {id: string; catalog: Catalog}) {
         <VStack gap={1.5}>{commands.map(c => {
           const verb = c.split(' ')[0];
           return <HStack key={c} gap={3} vAlign="center">
-            <Text type="code" size="xsm" weight="semibold" justify="center" style={{width: '3.6rem', flexShrink: 0, color: VERB_COLOR[verb], background: `color-mix(in srgb, ${VERB_COLOR[verb]} 12%, transparent)`, borderRadius: 'var(--radius-full)', paddingBlock: 2}}>{verb === 'expect' ? 'check' : verb}</Text>
+            <Text type="code" size="sm" weight="semibold" justify="center" style={{width: '3.6rem', flexShrink: 0, color: VERB_COLOR[verb], background: `color-mix(in srgb, ${VERB_COLOR[verb]} 12%, transparent)`, borderRadius: 'var(--radius-full)', paddingBlock: 2}}>{verb === 'expect' ? 'check' : verb}</Text>
             <Text type="code" size="sm" style={{overflowWrap: 'anywhere'}}>{c.slice(verb.length + 1)}</Text>
           </HStack>;
         })}</VStack>
@@ -85,8 +85,8 @@ export function ComponentPage({id, catalog}: {id: string; catalog: Catalog}) {
           const verified = part.verified.includes(t.id), tested = part.implemented.includes(t.id);
           return <HStack key={t.id} gap={1} vAlign="center" paddingInline={2} paddingBlock={0.5}
             style={{borderRadius: 'var(--radius-full)', background: verified ? 'color-mix(in srgb, var(--embedgym-verified) 12%, white)' : 'var(--embedgym-track)', opacity: verified || tested ? 1 : 0.5}}>
-            <Text size="xsm" weight="semibold" style={{color: verified ? 'var(--embedgym-verified)' : 'var(--color-text-secondary)'}}>{verified ? '✓' : tested ? '○' : '–'}</Text>
-            <Text size="xsm">{TARGET_SHORT[t.id] ?? t.mcu}</Text>
+            <Text size="sm" weight="semibold" style={{color: verified ? 'var(--embedgym-verified)' : 'var(--color-text-secondary)'}}>{verified ? '✓' : tested ? '○' : '–'}</Text>
+            <Text size="sm">{TARGET_SHORT[t.id] ?? t.mcu}</Text>
           </HStack>;
         })}</HStack>
       </VStack>

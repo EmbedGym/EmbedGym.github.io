@@ -7,10 +7,10 @@ import {Choice, FigureFrame, GridLine, LEVELS, Legend, Meter, Plot, Stat, TipBod
 import type {Findings as FindingsData} from './findingsData';
 
 const TABS = [
-  {id: 'flow', label: 'What changes'},
-  {id: 'modality', label: 'Where it helps'},
-  {id: 'cost', label: 'What it costs'},
-  {id: 'baselines', label: 'Versus prior work'},
+  {id: 'flow', label: 'Outcome shifts'},
+  {id: 'modality', label: 'By input type'},
+  {id: 'cost', label: 'Cost vs. accuracy'},
+  {id: 'baselines', label: 'Baselines'},
 ];
 
 export function Findings({catalog}: {catalog: Catalog}) {
@@ -63,10 +63,10 @@ function OutcomeFlow({catalog}: {catalog: Catalog}) {
     return out;
   });
   const lvl = (m: Mode) => LEVELS.find(l => l.mode === m)!;
-  const word = (v: boolean) => v ? 'solved' : 'failed';
-  return <FigureFrame title="Full EmbedGym turns failures into passes"
+  const word = (v: boolean) => v ? 'passed' : 'failed';
+  return <FigureFrame title="Task outcomes from L1-C to L3-I"
     controls={<Choice label="Model" value={model} onChange={setModel} options={modelChoices(catalog, 'All models')} />}>
-    <HStack gap={4} wrap="wrap"><Legend color={PASS} label="Solved" /><Legend color={FAIL} label="Failed" /></HStack>
+    <HStack gap={4} wrap="wrap"><Legend color={PASS} label="Passed" /><Legend color={FAIL} label="Failed" /></HStack>
     {!runs.data ? <Text type="supporting" role="status">{runs.error ?? 'Loading…'}</Text> :
     <Plot>{tip => <svg viewBox={`0 0 ${W} ${H + TOP + 30}`} width="100%" role="img" aria-label="Sankey diagram of solved and failed tasks across levels" onMouseLeave={() => setHover(null)}>
       <defs>{links.map(l => <linearGradient key={l.id} id={`flow-${l.id}`} gradientUnits="userSpaceOnUse" x1={l.x0} x2={l.x1} y1="0" y2="0">
@@ -99,14 +99,14 @@ function Modality({catalog, f}: {catalog: Catalog; f: FindingsData}) {
     return {group: p.group, run: model ? m?.run ?? null : p.run, interact: model ? m?.interact ?? null : p.interact};
   }).sort((a, b) => ((b.interact ?? 0) - (b.run ?? 0)) - ((a.interact ?? 0) - (a.run ?? 0)));
   const partial = LEVELS[1], full = LEVELS[2];
-  return <FigureFrame title="It helps most when the agent must drive inputs"
+  return <FigureFrame title="Rescue rate by input type"
     controls={<Choice label="Model" value={model} onChange={setModel} options={modelChoices(catalog, 'All models')} />}>
     <HStack gap={4} wrap="wrap"><Legend color={partial.color} label={partial.name} /><Legend color={full.color} label={full.name} /></HStack>
     <VStack gap={2}>{rows.map(r => <Grid key={r.group} columns={{minWidth: 180, max: 2}} gap={3} align="center">
       <Text weight="medium">{r.group}</Text>
       <VStack gap={1.5}>
-        <HStack gap={2} vAlign="center"><VStack style={{flex: 1}}><Meter value={r.run ?? 0} color={partial.color} height={6} /></VStack><Text size="xsm" color="secondary" hasTabularNumbers style={{width: '2.6rem', textAlign: 'end'}}>{fmtPct(r.run, 0)}</Text></HStack>
-        <HStack gap={2} vAlign="center"><VStack style={{flex: 1}}><Meter value={r.interact ?? 0} color={full.color} height={10} /></VStack><Text size="xsm" weight="semibold" hasTabularNumbers style={{width: '2.6rem', textAlign: 'end'}}>{fmtPct(r.interact, 0)}</Text></HStack>
+        <HStack gap={2} vAlign="center"><VStack style={{flex: 1}}><Meter value={r.run ?? 0} color={partial.color} height={6} /></VStack><Text size="sm" color="secondary" hasTabularNumbers style={{width: '2.6rem', textAlign: 'end'}}>{fmtPct(r.run, 0)}</Text></HStack>
+        <HStack gap={2} vAlign="center"><VStack style={{flex: 1}}><Meter value={r.interact ?? 0} color={full.color} height={10} /></VStack><Text size="sm" weight="semibold" hasTabularNumbers style={{width: '2.6rem', textAlign: 'end'}}>{fmtPct(r.interact, 0)}</Text></HStack>
       </VStack>
     </Grid>)}</VStack>
   </FigureFrame>;
@@ -114,32 +114,35 @@ function Modality({catalog, f}: {catalog: Catalog; f: FindingsData}) {
 
 /* ---------- accuracy vs cost ---------- */
 export function CostChart({catalog, f}: {catalog: Catalog; f: FindingsData}) {
-  const [model, setModel] = useState('openai__gpt-6-luna');
+  // Unfocused: every model, its three levels in level colours. Hovering a model focuses it.
+  const [model, setModel] = useState('');
   const W = useChartWidth(), narrow = W < 600, H = narrow ? 340 : 400, L = 46, B = 40, T = 16;
   const x = logScale(0.0015, 0.3, L, W - (narrow ? 60 : 130)), y = linear(55, 100, H - B, T);
   const models = Object.keys(f.cost);
-  const sel = f.cost[model];
-  return <FigureFrame title="Cheap models catch up with Full EmbedGym"
-    controls={<Choice label="Model" value={model} onChange={setModel} options={modelChoices(catalog).filter(o => models.includes(o.value))} />}>
+  const avg = (mode: Mode, k: 'pass' | 'cost') => models.reduce((a, m) => a + f.cost[m][mode][k], 0) / models.length;
+  const stat = (mode: Mode) => model ? f.cost[model][mode] : {pass: avg(mode, 'pass'), cost: avg(mode, 'cost')};
+  const order = model ? [...models.filter(m => m !== model), model] : models;
+  return <FigureFrame title="Pass rate vs. cost per task"
+    controls={<Choice label="Model" value={model} onChange={setModel} options={modelChoices(catalog, 'All models').filter(o => !o.value || models.includes(o.value))} />}>
     <HStack gap={4} wrap="wrap">{LEVELS.map(l => <Legend key={l.mode} color={l.color} label={l.name} round />)}</HStack>
-    <Plot>{tip => <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Tasks solved against cost per task">
+    <Plot>{tip => <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Tasks solved against cost per task" onMouseLeave={() => setModel('')}>
       <defs><marker id="cost-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1L9 5L0 9Z" fill="var(--color-accent)" /></marker></defs>
       {[60, 70, 80, 90, 100].map(t => <g key={t}><GridLine x1={L} x2={W - 10} y={y(t)} /><text x={L - 8} y={y(t) + 4} textAnchor="end" style={svgText.axis}>{t}%</text></g>)}
       {(narrow ? [0.002, 0.01, 0.05, 0.2] : [0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2]).map(t => <text key={t} x={x(t)} y={H - B + 20} textAnchor="middle" style={svgText.axis}>${t}</text>)}
       <text x={(W + L) / 2} y={H - 4} textAnchor="middle" style={svgText.axis}>cost per task</text>
-      {models.map(m => {
-        const c = f.cost[m], on = m === model;
+      {order.map(m => {
+        const c = f.cost[m], on = m === model, all = !model;
         const pts = LEVELS.map(l => [x(c[l.mode].cost), y(c[l.mode].pass)]);
         return <g key={m} onMouseEnter={() => setModel(m)} style={{cursor: 'default'}}>
-          <path d={`M${pts[0][0]} ${pts[0][1]}L${pts[1][0]} ${pts[1][1]}L${pts[2][0]} ${pts[2][1]}`} fill="none" stroke={on ? 'var(--color-accent)' : 'var(--embedgym-slate-1)'} strokeWidth={on ? 2 : 1.25} markerEnd={on ? 'url(#cost-arrow)' : undefined} strokeDasharray={on ? undefined : '2 3'} />
-          {pts.map(([px, py], i) => <circle key={i} cx={px} cy={py} r={on ? 7 : 5} fill={on ? LEVELS[i].color : 'var(--embedgym-slate-1)'} stroke="white" strokeWidth="2"
-            onMouseMove={e => tip.show(e, <TipBody title={`${shortModel(catalog.models[m])} · ${LEVELS[i].name}`} rows={[['Solved', fmtPct(c[LEVELS[i].mode].pass), LEVELS[i].color], ['Cost / task', `$${c[LEVELS[i].mode].cost.toFixed(4)}`]]} />)} />)}
+          <path d={`M${pts[0][0]} ${pts[0][1]}L${pts[1][0]} ${pts[1][1]}L${pts[2][0]} ${pts[2][1]}`} fill="none" stroke={on || all ? 'var(--color-accent)' : 'var(--embedgym-slate-1)'} strokeOpacity={all ? 0.45 : 1} strokeWidth={on ? 2 : 1.25} markerEnd={on || all ? 'url(#cost-arrow)' : undefined} strokeDasharray={on || all ? undefined : '2 3'} />
+          {pts.map(([px, py], i) => <circle key={i} cx={px} cy={py} r={on ? 7 : 5} fill={on || all ? LEVELS[i].color : 'var(--embedgym-slate-1)'} stroke="white" strokeWidth="2"
+            onMouseMove={e => tip.show(e, <TipBody title={`${shortModel(catalog.models[m])} · ${LEVELS[i].name}`} rows={[['Pass rate', fmtPct(c[LEVELS[i].mode].pass), LEVELS[i].color], ['Cost / task', `$${c[LEVELS[i].mode].cost.toFixed(4)}`]]} />)} />)}
           {(on || !narrow) && <text x={pts[2][0] + 11} y={pts[2][1] + 4} style={on ? svgText.strong : {...svgText.axis, fontSize: 11}}>{shortModel(catalog.models[m])}</text>}
         </g>;
       })}
     </svg>}</Plot>
     <Grid columns={{minWidth: 150, max: 3}} gap={4}>
-      {LEVELS.map(l => <Stat key={l.mode} value={fmtPct(sel[l.mode].pass)} label={`${l.name} · $${sel[l.mode].cost.toFixed(4)} per task`} color={l.mode === 'sim' ? 'var(--embedgym-l3)' : undefined} />)}
+      {LEVELS.map(l => <Stat key={l.mode} value={fmtPct(stat(l.mode).pass)} label={`${l.name} · $${stat(l.mode).cost.toFixed(4)} per task${model ? '' : ', average'}`} color={l.mode === 'sim' ? 'var(--embedgym-l3)' : undefined} />)}
     </Grid>
   </FigureFrame>;
 }
@@ -168,8 +171,8 @@ export function Baselines({catalog, findings}: {catalog: Catalog; findings?: Fin
   const boards = [...new Set(findings?.oracle.map(o => o.board) ?? [])];
   const oracles = [...new Set(findings?.oracle.map(o => o.oracle) ?? [])];
   const fx = linear(0, 50, 0, 100);
-  return <FigureFrame title={view === 'pass' ? 'Same models, higher scores inside EmbedGym' : 'Older checks pass 25–39% of broken firmware'}
-    controls={<Choice label="View" value={view} onChange={setView} options={[{value: 'pass', label: 'Tasks solved'}, {value: 'fdr', label: 'False passes'}]} />}>
+  return <FigureFrame title={view === 'pass' ? 'Comparison with prior agents' : 'Broken code accepted by prior evaluators'}
+    controls={<Choice label="View" value={view} onChange={setView} options={[{value: 'pass', label: 'Pass rate'}, {value: 'fdr', label: 'False passes'}]} />}>
     {view === 'pass' ? !data.data ? <Text type="supporting" role="status">{data.error ?? 'Loading…'}</Text> : <>
       <HStack gap={4} wrap="wrap">{METHODS.map(m => <Legend key={m.id} color={m.color} label={m.label} />)}</HStack>
       <Plot>{tip => <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Tasks solved by model and method">
@@ -191,13 +194,13 @@ export function Baselines({catalog, findings}: {catalog: Catalog; findings?: Fin
         <Text weight="medium">{board}</Text>
         <VStack style={{position: 'relative', height: 40}}>
           {oracles.map((o, i) => {const row = findings.oracle.find(r => r.board === board && r.oracle === o)!; const color = i ? 'var(--embedgym-slate-4)' : 'var(--embedgym-slate-2)'; return <VStack key={o}
-            onMouseMove={e => tip.show(e, <TipBody title={`${board} · ${o}`} rows={[['Broken but passed', fmtPct(row.fdr), color]]} />)}
+            onMouseMove={e => tip.show(e, <TipBody title={`${board} · ${o}`} rows={[['False pass rate', fmtPct(row.fdr), color]]} />)}
             style={{position: 'absolute', insetInline: 0, top: 10 + i * 14, height: 8, background: 'var(--embedgym-track)', borderRadius: 8}}>
             <VStack style={{width: `${fx(row.fdr)}%`, height: '100%', background: color, borderRadius: 8}} />
           </VStack>;})}
         </VStack>
       </Grid>)}
-      <Grid columns={{minWidth: 160, max: 2}} gap={3}><VStack /><HStack hAlign="between">{[0, 10, 20, 30, 40, 50].map(t => <Text key={t} type="supporting" size="xsm" hasTabularNumbers>{t}%</Text>)}</HStack></Grid>
+      <Grid columns={{minWidth: 160, max: 2}} gap={3}><VStack /><HStack hAlign="between">{[0, 10, 20, 30, 40, 50].map(t => <Text key={t} type="supporting" size="sm" hasTabularNumbers>{t}%</Text>)}</HStack></Grid>
       </VStack>}</Plot>
     </VStack>}
   </FigureFrame>;

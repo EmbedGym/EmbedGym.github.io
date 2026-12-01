@@ -32,10 +32,10 @@ export default function Benchmark({catalog, runs}: {catalog: Catalog; runs: Run[
   }, [runs, target]);
   const domains = [...new Set(catalog.tasks.map(t => t.application))].sort();
   return <VStack gap={8}>
-    <SectionHead kicker="Tasks" title={`${catalog.tasks.length} devices, ${catalog.targets.reduce((a, t) => a + t.taskCount, 0)} tasks`} />
+    <SectionHead kicker="Tasks" title={`${catalog.targets.reduce((a, t) => a + t.taskCount, 0)} tasks across ${new Set(catalog.targets.map(t => t.mcu)).size} boards`} />
     <VStack gap={2}>
       <TextInput label="Search" isLabelHidden placeholder="Search tasks or parts" type="search" value={query} onChange={change(setQuery)} hasClear width="100%" />
-      <Choice label="Board" value={target} onChange={change(setTarget)} options={[{value: '', label: 'All boards'}, ...catalog.targets.map(t => ({value: t.id, label: TARGET_SHORT[t.id] ?? t.mcu}))]} />
+      <Choice label="Target" value={target} onChange={change(setTarget)} options={[{value: '', label: 'All targets'}, ...catalog.targets.map(t => ({value: t.id, label: TARGET_SHORT[t.id] ?? t.mcu}))]} />
       <Choice label="Domain" value={application} onChange={change(setApplication)} options={[{value: '', label: 'All domains'}, ...domains.map(d => ({value: d, label: d}))]} />
     </VStack>
     {!filtered.length ? <Empty reset={reset} /> : <Grid columns={{minWidth: 280, max: 3}} gap={4}>
@@ -46,12 +46,12 @@ export default function Benchmark({catalog, runs}: {catalog: Catalog; runs: Run[
             <VStack padding={1} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-container)'}}>
               <TaskAnimation task={task.id} target={target || task.targets[0]} compact bare />
             </VStack>
-            <VStack gap={0.5}><Heading level={3}>{task.name}</Heading><Text type="supporting" size="xsm">{task.application}</Text></VStack>
+            <VStack gap={0.5}><Heading level={3}>{task.name}</Heading><Text type="supporting" size="sm">{task.application}</Text></VStack>
             <VStack gap={1.5}>{LEVELS.map(l => {
               const v = passRate(list.filter(r => r.mode === l.mode));
               return <HStack key={l.mode} gap={2} vAlign="center">
                 <VStack style={{flex: 1}}><Meter value={v ?? 0} color={l.color} height={6} /></VStack>
-                <Text size="xsm" hasTabularNumbers color="secondary" style={{width: '2.6rem', textAlign: 'end'}}>{fmtPct(v, 0)}</Text>
+                <Text size="sm" hasTabularNumbers color="secondary" style={{width: '2.6rem', textAlign: 'end'}}>{fmtPct(v, 0)}</Text>
               </HStack>;
             })}</VStack>
           </VStack>
@@ -83,7 +83,7 @@ export function TaskPage({id, initialTarget, catalog, runs}: {id: string; initia
       </VStack>
       <VStack padding={5} style={{...card, display: 'grid', gridTemplateColumns: 'minmax(7rem, 1fr) repeat(3, minmax(0, 1fr))', columnGap: 'var(--spacing-3)', rowGap: 'var(--spacing-2)', alignItems: 'center', alignContent: 'start'}}>
         <VStack />
-        {LEVELS.map(l => <HStack key={l.mode} gap={1.5} vAlign="center"><svg width="10" height="10" aria-hidden="true"><rect width="10" height="10" rx="3" fill={l.color} /></svg><Text size="xsm" color="secondary">{l.name.replace(' EmbedGym', '')}</Text></HStack>)}
+        {LEVELS.map(l => <HStack key={l.mode} gap={1.5} vAlign="center"><svg width="10" height="10" aria-hidden="true"><rect width="10" height="10" rx="3" fill={l.color} /></svg><Text size="sm" color="secondary">{l.name.replace(' EmbedGym', '')}</Text></HStack>)}
         {Object.entries(catalog.models).map(([model, name]) => <Fragment key={model}>
           <Text size="sm">{shortModel(name)}</Text>
           {LEVELS.map(l => {
@@ -93,7 +93,7 @@ export function TaskPage({id, initialTarget, catalog, runs}: {id: string; initia
               label={run ? (pass ? '✓' : '✕') : '—'} style={{color: pass ? 'var(--embedgym-verified)' : 'var(--color-text-secondary)', minWidth: '2.5rem'}} /></HStack>;
           })}
         </Fragment>)}
-        <Text size="sm" weight="semibold">Solved</Text>
+        <Text size="sm" weight="semibold">Pass rate</Text>
         {LEVELS.map(l => <Text key={l.mode} size="sm" weight="semibold" hasTabularNumbers>{fmtPct(passRate(records.filter(r => r.mode === l.mode)), 0)}</Text>)}
       </VStack>
     </Grid>
