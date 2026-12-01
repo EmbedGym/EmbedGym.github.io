@@ -5,7 +5,8 @@ import {Button} from '@astryxdesign/core/Button';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {type RunDetail} from '../data';
 import {buildTrace, lineDiff, type TraceEvent} from '../trace';
-import {CircuitScene} from './TaskAnimation';
+import type {SimLine} from '../../vendor/velxio/demo/lab/extract';
+import {CircuitScene, type TraceNote} from './TaskAnimation';
 import {Choice, card, useMedia, useReducedMotion} from '../home/shared';
 
 // Step kinds: what the agent did, drawn as a coloured mark. Hardware runs are warm (stimulus).
@@ -45,6 +46,7 @@ export function TracePlayer({detail}: {detail: RunDetail}) {
   const narrow = useMedia('(max-width: 56rem)');
   const [selected, setSelected] = useState(() => Math.max(0, trace.events.findIndex(e => e.kind === 'simulate')));
   const [playing, setPlaying] = useState(false);
+  const [hovered, setHovered] = useState<number | null>(null);
   const event = trace.events[selected];
   const [view, setView] = useState<'output' | 'code'>('output');
   useEffect(() => {setView(event?.kind === 'write' ? 'code' : 'output');}, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -78,14 +80,16 @@ export function TracePlayer({detail}: {detail: RunDetail}) {
       <VStack gap={0} style={{flex: '1 1 18rem', minWidth: 0}} role="list" aria-label="Agent steps">
         {trace.events.map((e, i) => {
           const k = kindOf(e), on = i === selected, last = i === trace.events.length - 1;
-          return <HStack key={e.id} gap={3} vAlign="start" role="listitem" onMouseEnter={() => pick(i)} style={{cursor: 'default'}}>
+          return <HStack key={e.id} gap={3} vAlign="start" role="listitem" tabIndex={0} aria-current={on ? 'step' : undefined}
+            onClick={() => pick(i)} onKeyDown={k => {if (k.key === 'Enter' || k.key === ' ') {k.preventDefault(); pick(i);}}}
+            onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(h => h === i ? null : h)} style={{cursor: 'pointer', outline: 'none'}}>
             <VStack hAlign="center" style={{alignSelf: 'stretch', width: 26, flexShrink: 0}}>
               <VStack hAlign="center" vAlign="center" style={{width: 26, height: 26, borderRadius: 26, flexShrink: 0, background: on ? k.color : 'var(--embedgym-track)', transition: 'background 150ms'}}>
                 <Text size="sm" weight="semibold" style={{color: on ? 'white' : k.color}}>{k.mark}</Text>
               </VStack>
               {!last && <VStack style={{flex: 1, width: 2, background: 'var(--embedgym-grid)', marginBlock: 3}} />}
             </VStack>
-            <VStack gap={0.5} paddingBlockEnd={3} padding={1} style={{flex: 1, minWidth: 0, borderRadius: 'var(--radius-element)', background: on ? 'var(--embedgym-highlight)' : undefined, transition: 'background 150ms'}}>
+            <VStack gap={0.5} paddingBlockEnd={3} padding={1} style={{flex: 1, minWidth: 0, borderRadius: 'var(--radius-element)', background: on ? 'var(--embedgym-highlight)' : hovered === i ? 'var(--embedgym-track)' : undefined, transition: 'background 150ms'}}>
               <HStack gap={2} vAlign="center">
                 <Text size="sm" weight="semibold">{labelOf(e)}</Text>
                 {e.step?.kind === 'compile' && <Text size="sm" style={{color: e.step.ok ? 'var(--embedgym-verified)' : 'var(--embedgym-signal)'}}>{e.step.ok ? 'ok' : 'error'}</Text>}
@@ -122,19 +126,14 @@ function Stage({event, detail}: {event: TraceEvent; detail: RunDetail}) {
   const lines = event.lines.filter(l => l.t <= time && l.kind !== 'end');
   const action = [...lines].reverse().find(l => l.kind === 'action');
   const component = /^(?:set|do|read) ([\w-]+)\./.exec(action?.text ?? '')?.[1] ?? null;
-  const values: Record<string, Record<string, unknown>> = {};
-  for (const line of lines) {
-    const field = line.kind === 'action' ? /^read ([\w-]+)\.([\w]+) = /.exec(line.text) : null;
-    if (!field || line.value === undefined) continue;
-    try {(values[field[1]] ??= {})[field[2]] = JSON.parse(line.value);} catch { /* keep the raw line in the log */ }
-  }
+  const {values, keys, notes} = partState(event.lines, time, duration / 15);
   const compile = event.step?.kind === 'compile' ? event.step : null;
   const simulated = event.step?.kind === 'simulate';
   // The board only changes while the firmware runs, so it is drawn for simulator runs only,
   // with the serial output and set / press / read lines that run produced.
   return <VStack gap={3} padding={4} style={card}>
     {simulated && <VStack padding={2} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-container)'}}>
-      <CircuitScene task={detail.task} target={detail.target} traceComponent={component} traceValues={values} paused />
+      <CircuitScene task={detail.task} target={detail.target} traceComponent={component} traceValues={values} traceKeys={keys} traceNotes={notes} paused />
     </VStack>}
     {simulated && <>
       <VStack style={{height: 4, borderRadius: 4, background: 'var(--embedgym-track)', overflow: 'hidden'}}><VStack style={{width: `${duration ? 100 * time / duration : 100}%`, height: '100%', background: 'var(--embedgym-signal)'}} /></VStack>
@@ -174,4 +173,51 @@ function Terminal({command, output, code}: {command: string; output?: string | n
       : !output.trim() ? <Text type="code" size="sm" color="secondary">(no output{code ? `, exit ${code}` : ''})</Text>
       : <Text type="code" size="sm" color="secondary" style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{lines.length > tail.length ? `… ${lines.length - tail.length} earlier lines\n` : ''}{tail.join('\n')}</Text>}
   </VStack>;
+}
+
+const parse = (raw: string): unknown => {try {return JSON.parse(raw);} catch {return raw;}};
+
+/**
+ * Each part as the record leaves it at `time`: buttons held (`do X.down` … `up`), keypad keys held
+ * (`do KP1.5.down`), encoder turns, values set (`set X.p = v`) and values read back. A press stays
+ * drawn for at least `minHold` ms, so a 100 ms tap is still visible in a compressed replay.
+ */
+function partState(lines: SimLine[], time: number, minHold: number) {
+  const values: Record<string, Record<string, unknown>> = {};
+  const held: Record<string, Set<string>> = {};
+  const downAt: Record<string, number> = {};
+  const turns: Record<string, number> = {};
+  // The latest action on each part, labelled on the board for a while (4 × minHold).
+  const recent = new Map<string, {t: number; note: TraceNote}>();
+  const note = (id: string, t: number, text: string, tone: TraceNote['tone']) => recent.set(id, {t, note: {id, text, tone}});
+  const press = (id: string, key: string | undefined, on: boolean) => {
+    if (key) {const set = held[id] ??= new Set(); if (on) set.add(key); else set.delete(key);}
+    else (values[id] ??= {}).pressed = on;
+  };
+  for (const line of lines) {
+    if (line.kind !== 'action' || line.t > time) continue;
+    let m;
+    if ((m = /^read ([\w-]+)\.(\w+) = /.exec(line.text)) && line.value !== undefined) {
+      (values[m[1]] ??= {})[m[2]] = parse(line.value);
+      note(m[1], line.t, `${m[2]} = ${line.value}`, 'read');
+    } else if ((m = /^set ([\w-]+)\.(\w+)\s*=\s*(.*)$/.exec(line.text))) {
+      (values[m[1]] ??= {})[m[2]] = parse(m[3].trim());
+      note(m[1], line.t, `${m[2]} = ${m[3].trim()}`, 'set');
+    } else if ((m = /^do ([\w-]+)\.(?:(.+)\.)?(down|up|press|click|tap)$/.exec(line.text))) {
+      const [, id, key, act] = m, slot = `${id}/${key ?? ''}`;
+      note(id, line.t, `${key ? `${key} ` : ''}${act === 'down' ? '↓' : act === 'up' ? '↑' : act}`, 'set');
+      if (act === 'down') {downAt[slot] = line.t; press(id, key, true);}
+      // A release shows once the press has been visible for minHold.
+      else if (act === 'up') press(id, key, time < Math.max(line.t, (downAt[slot] ?? line.t) + minHold));
+      else press(id, key, time < line.t + minHold);
+    } else if ((m = /^do ([\w-]+)\.(\w+)$/.exec(line.text)) && !/Step$/.test(m[2])) {
+      note(m[1], line.t, m[2], 'set'); // remoteOn, connect, subscribe …
+    } else if ((m = /^do ([\w-]+)\.(counterClockwiseStep|clockwiseStep)$/.exec(line.text))) {
+      turns[m[1]] = (turns[m[1]] ?? 0) + (m[2] === 'clockwiseStep' ? 15 : -15);
+      note(m[1], line.t, m[2] === 'clockwiseStep' ? '↻ step' : '↺ step', 'set');
+      (values[m[1]] ??= {}).angle = ((turns[m[1]] % 360) + 360) % 360;
+    }
+  }
+  const notes = [...recent.values()].filter(r => time - r.t < 4 * minHold).map(r => r.note);
+  return {values, notes, keys: Object.fromEntries(Object.entries(held).map(([id, k]) => [id, [...k]]))};
 }

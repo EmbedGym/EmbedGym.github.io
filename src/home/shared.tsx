@@ -161,18 +161,19 @@ export function Legend({color, label, round}: {color: string; label: string; rou
   return <HStack gap={1.5} vAlign="center"><Swatch color={color} round={round} /><Text type="supporting" size="sm">{label}</Text></HStack>;
 }
 
-/** Pill choices that select on hover (and on tap or keyboard focus): no clicking needed. */
+/** Pill choices: hovering highlights a pill so it reads as clickable; a click, tap or Enter selects it. */
 export function Choice({label, value, onChange, options, size = 'sm', dense = false}: {label: string; value: string; onChange: (value: string) => void; options: {value: string; label: string; color?: string}[]; size?: 'sm' | 'md'; dense?: boolean}) {
+  const [hover, setHover] = useState<string | null>(null);
   return <HStack role="radiogroup" aria-label={label} gap={0.5} wrap="wrap" padding={0.5}
     style={{background: 'var(--embedgym-track)', borderRadius: 'calc(var(--radius-element) + 3px)'}}>
     {options.map(o => {
-      const on = o.value === value;
+      const on = o.value === value, lit = !on && hover === o.value;
       return <HStack key={o.value} as="button" role="radio" aria-checked={on} gap={1.5} vAlign="center"
-        onMouseEnter={() => onChange(o.value)} onFocus={() => onChange(o.value)} onClick={() => onChange(o.value)}
+        onMouseEnter={() => setHover(o.value)} onMouseLeave={() => setHover(h => h === o.value ? null : h)} onClick={() => onChange(o.value)}
         paddingInline={size === 'md' ? 3 : dense ? 1.5 : 2} paddingBlock={size === 'md' ? 1.5 : 1}
         style={{border: 0, cursor: 'pointer', font: 'inherit', borderRadius: 'var(--radius-element)', whiteSpace: 'nowrap',
-          background: on ? 'var(--color-background-card)' : 'transparent', boxShadow: on ? 'var(--shadow-low)' : 'none',
-          color: on ? 'var(--color-text-primary)' : 'var(--color-text-secondary)', transition: 'background 150ms, color 150ms'}}>
+          background: on ? 'var(--color-background-card)' : lit ? 'color-mix(in srgb, var(--color-background-card) 55%, transparent)' : 'transparent', boxShadow: on ? 'var(--shadow-low)' : 'none',
+          color: on || lit ? 'var(--color-text-primary)' : 'var(--color-text-secondary)', transition: 'background 150ms, color 150ms'}}>
         {o.color && <Swatch color={o.color} round />}
         <Text size={size === 'md' ? 'base' : 'sm'} weight={on ? 'semibold' : 'medium'} color="inherit">{o.label}</Text>
       </HStack>;

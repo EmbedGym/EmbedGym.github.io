@@ -5,7 +5,7 @@ import {Text, Heading} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
 import {type Catalog, type Run, type Task, useData} from '../data';
 import {TaskAnimation} from '../components/TaskAnimation';
-import {BLUES, Choice, FigureFrame, LEVELS, Meter, SectionHead, card, fmtPct, passRate, rise, useReveal} from './shared';
+import {BLUES, Choice, FigureFrame, LEVELS, Meter, Plot, SectionHead, TipBody, card, fmtPct, passRate, rise, useReveal} from './shared';
 
 type GroupBy = 'application' | 'interface';
 type ColorBy = 'l3' | 'gain';
@@ -42,6 +42,7 @@ export function BenchmarkAtlas({catalog}: {catalog: Catalog}) {
   const task = catalog.tasks.find(t => t.id === selected)!;
   const target = PREFERRED_TARGET.find(id => task.targets.includes(id)) ?? task.targets[0];
   const taskRuns = runs.data?.filter(r => r.task === task.id) ?? [];
+  const [hoverTile, setHoverTile] = useState<string | null>(null);
   const [sideRef, sideSeen] = useReveal<HTMLDivElement>();
   return <VStack gap={8}>
     <SectionHead kicker="EmbedGym-Bench" title={`${instances} tasks across ${boards} boards`}
@@ -56,17 +57,18 @@ export function BenchmarkAtlas({catalog}: {catalog: Catalog}) {
           <HStack gap={0.5}>{[...RAMP].reverse().map(c => <svg key={c} width="16" height="8" aria-hidden="true"><rect width="16" height="8" rx="2" fill={c} /></svg>)}</HStack>
           <Text type="supporting" size="sm">{colorBy === 'l3' ? 'easier' : 'smaller gain'}</Text>
         </HStack>
-        <VStack gap={4}>{groups.map(([name, tasks]) => <VStack key={name} gap={2}>
+        <Plot>{tip => <VStack gap={4}>{groups.map(([name, tasks]) => <VStack key={name} gap={2}>
           <HStack gap={2} vAlign="center"><Text size="sm" weight="semibold">{name}</Text><Text type="code" size="sm" color="secondary">{tasks.length}</Text></HStack>
           <HStack gap={0.5} wrap="wrap">{tasks.map(t => {
             const v = value(t), sel = t.id === selected;
             return <VStack key={t.id} role="button" tabIndex={0} aria-label={t.name} aria-pressed={sel}
-              onMouseEnter={() => setSelected(t.id)} onFocus={() => setSelected(t.id)} onClick={() => {location.hash = `#/task/${t.id}`;}}
+              onMouseMove={e => tip.show(e, <TipBody title={t.name} rows={[]} />)} onClick={() => setSelected(t.id)} onKeyDown={k => {if (k.key === 'Enter' || k.key === ' ') {k.preventDefault(); setSelected(t.id);}}}
+              onMouseEnter={() => setHoverTile(t.id)} onMouseLeave={() => setHoverTile(h => h === t.id ? null : h)}
               style={{width: 22, height: 22, borderRadius: 6, background: v == null ? 'var(--embedgym-track)' : shade(v), cursor: 'pointer',
-                boxShadow: sel ? '0 0 0 2px white, 0 0 0 4px var(--color-text-primary)' : 'inset 0 0 0 1px var(--embedgym-tile-ring)', transition: 'background 400ms, transform 150ms',
-                transform: sel ? 'scale(1.08)' : 'none'}} />;
+                boxShadow: sel ? '0 0 0 2px white, 0 0 0 4px var(--color-text-primary)' : hoverTile === t.id ? '0 0 0 2px white, 0 0 0 3px var(--embedgym-slate-2)' : 'inset 0 0 0 1px var(--embedgym-tile-ring)', transition: 'background 400ms, transform 150ms',
+                transform: sel || hoverTile === t.id ? 'scale(1.08)' : 'none'}} />;
           })}</HStack>
-        </VStack>)}</VStack>
+        </VStack>)}</VStack>}</Plot>
       </FigureFrame>
       <VStack ref={sideRef} gap={4} padding={6} style={{...card, minWidth: 0, ...rise(sideSeen, 1)}}>
         <Heading level={3}>{task.name}</Heading>
