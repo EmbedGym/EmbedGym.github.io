@@ -41,3 +41,28 @@ test('diff keeps unchanged context and bounds oversized inputs',()=>{
  assert.equal(lineDiff('a\nb','a\nc'),'  a\n+ c\n- b');
  assert.equal(lineDiff('a\n'.repeat(2000),'b\n'.repeat(2000)),null);
 });
+test('reads a heredoc whose redirect follows the marker (cat <<EOF > file)', () => {
+ const r = buildTrace({steps:[round(1, call(`cat << 'EOF' > /solution/solution.ino\nint y=3;\nEOF\n${compile}`, 'Sketch uses 20 bytes'))]});
+ assert.deepEqual(r.versions.map(v => v.source), ['int y=3;\n']);
+ assert.deepEqual(r.events.map(e => e.kind), ['write', 'compile']);
+});
+test('reads Zephyr and ESP-IDF sources and builds', () => {
+ const z = buildTrace({steps:[round(1, call("cat << 'EOF' > /solution/app/prj.conf\nCONFIG_I2C=y\nEOF\ncat << 'EOF' > /solution/app/src/main.c\nint main(void){return 0;}\nEOF")), round(2, call('west build -b nrf52840dk/nrf52840 -p auto -d /solution/build /solution/app', 'Memory region         Used Size  Region Size  %age Used\n           FLASH:       26736 B         1 MB      2.55%\n'))]});
+ assert.deepEqual(z.versions.map(v => v.source), ['int main(void){return 0;}\n']);
+ assert.deepEqual(z.events.filter(e => e.kind === 'compile').map(e => e.step.ok), [true]);
+ const i = buildTrace({steps:[round(1, call("cat > /solution/main/main.c <<'EOF'\nvoid app_main(void){}\nEOF")), round(2, call('cmake -G Ninja -S /solution -B /solution/build && ninja -C /solution/build --quiet', 'FAILED: esp-idf/main/CMakeFiles/main.c.obj\nerror: expected ;', 1))]});
+ assert.deepEqual(i.versions.map(v => v.source), ['void app_main(void){}\n']);
+ assert.deepEqual(i.events.filter(e => e.kind === 'compile').map(e => e.step.ok), [false]);
+});
+test('reads a sketch kept in a folder under /solution (ESP32, nRF Arduino)', () => {
+ const r = buildTrace({steps:[round(1, call("cat > /solution/code/code.ino <<'EOF'\nvoid setup(){}\nEOF")), round(2, call('arduino-cli compile --fqbn esp32:esp32:esp32s3 /solution/code', 'Sketch uses 280000 bytes'))]});
+ assert.deepEqual(r.events.filter(e => e.kind === 'compile').map(e => e.step.ok), [true]);
+});
+test('looking up vlx-run is not a simulation', () => {
+ const r = buildTrace({steps:[round(1, call('vlx-run --help', '=== vlx-run: simulator output ===\nusage: vlx-run [--ms N] [< actions]\n', 2)), round(2, call('which vlx-run && cat $(which vlx-run)', '/usr/local/bin/vlx-run\n#!/bin/sh\n')), round(3, call('cat /usr/local/bin/vlx-run')), round(4, call('/usr/local/bin/vlx-run --ms 1000', '=== vlx-run: simulator output ===\n[1000 ms] end of run\n'))]});
+ assert.deepEqual(r.events.map(e => e.kind), ['shell', 'shell', 'shell', 'simulate']);
+});
+test('a Zephyr build that prints git describe failed still succeeds', () => {
+ const r = buildTrace({steps:[round(1, call("cat > /solution/app/src/main.c <<'EOF'\nint main(void){return 0;}\nEOF\nwest build -b nrf52840dk/nrf52840 -d /solution/build /solution/app", '-- git describe failed: fatal: not a git repository\nMemory region         Used Size  Region Size  %age Used\n           FLASH:       26736 B         1 MB      2.55%\n'))]});
+ assert.deepEqual(r.events.filter(e => e.kind === 'compile').map(e => e.step.ok), [true]);
+});

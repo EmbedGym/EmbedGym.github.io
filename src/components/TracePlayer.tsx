@@ -19,6 +19,25 @@ const isSubmit = (e: TraceEvent) => e.kind === 'submit' || /COMPLETE_TASK_AND_SU
 const kindOf = (e: TraceEvent) => KIND[isSubmit(e) ? 'submit' : e.kind] ?? {mark: '·', color: 'var(--embedgym-slate-1)'};
 const labelOf = (e: TraceEvent) => isSubmit(e) ? 'Submit' : e.label;
 const firstSentence = (text: string) => text.replace(/^#+\s*THOUGHT\s*/i, '').split(/(?<=[.!?])\s/)[0] ?? '';
+/** A command as one line: heredoc bodies folded, the rest joined (python3 -c "…" shows its code). */
+const commandLine = (command: string) => foldCommand(command).replace(/\s+/g, ' ').trim();
+/** A command for display: heredoc bodies folded to their first lines. */
+function foldCommand(command: string) {
+  const lines = command.split('\n'), out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    out.push(lines[i]);
+    const doc = /<<-?\s*(['"]?)(\w+)\1/.exec(lines[i]);
+    if (!doc) continue;
+    const end = lines.findIndex((l, j) => j > i && l.trim() === doc[2]);
+    if (end < 0) continue;
+    const body = lines.slice(i + 1, end);
+    out.push(...body.slice(0, 3), ...(body.length > 3 ? [`  … ${body.length - 3} more lines`] : []), lines[end]);
+    i = end;
+  }
+  return out.join('\n');
+}
+/** Steps whose command says what they did: plain shell and library lookups. */
+const shows = (e: TraceEvent) => !!e.call && (e.kind === 'shell' || e.kind === 'lib') && !isSubmit(e);
 
 /** Recorded replay: a sticky stage (board, serial or code) beside a hover-to-select step rail. */
 export function TracePlayer({detail}: {detail: RunDetail}) {
@@ -27,8 +46,8 @@ export function TracePlayer({detail}: {detail: RunDetail}) {
   const [selected, setSelected] = useState(() => Math.max(0, trace.events.findIndex(e => e.kind === 'simulate')));
   const [playing, setPlaying] = useState(false);
   const event = trace.events[selected];
-  const [view, setView] = useState<'board' | 'code'>('board');
-  useEffect(() => {setView(event?.kind === 'write' ? 'code' : 'board');}, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [view, setView] = useState<'output' | 'code'>('output');
+  useEffect(() => {setView(event?.kind === 'write' ? 'code' : 'output');}, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!playing) return;
     if (selected >= trace.events.length - 1) {setPlaying(false); return;}
@@ -52,9 +71,9 @@ export function TracePlayer({detail}: {detail: RunDetail}) {
             <Text type="code" size="sm" weight="semibold" style={{color: kindOf(event).color}}>{kindOf(event).mark} {labelOf(event)}</Text>
             {event.version != null && <Text type="code" size="sm" color="secondary">v{event.version}</Text>}
           </HStack>
-          <Choice label="View" value={view} onChange={v => setView(v as 'board' | 'code')} options={[{value: 'board', label: 'Board'}, {value: 'code', label: 'Code'}]} />
+          <Choice label="View" value={view} onChange={v => setView(v as 'output' | 'code')} options={[{value: 'output', label: 'Output'}, {value: 'code', label: 'Code'}]} />
         </HStack>
-        {view === 'board' ? <Stage key={event.id} event={event} detail={detail} /> : <CodeView event={event} trace={trace} />}
+        {view === 'output' ? <Stage key={event.id} event={event} detail={detail} /> : <CodeView event={event} trace={trace} />}
       </VStack>
       <VStack gap={0} style={{flex: '1 1 18rem', minWidth: 0}} role="list" aria-label="Agent steps">
         {trace.events.map((e, i) => {
@@ -71,7 +90,8 @@ export function TracePlayer({detail}: {detail: RunDetail}) {
                 <Text size="sm" weight="semibold">{labelOf(e)}</Text>
                 {e.step?.kind === 'compile' && <Text size="sm" style={{color: e.step.ok ? 'var(--embedgym-verified)' : 'var(--embedgym-signal)'}}>{e.step.ok ? 'ok' : 'error'}</Text>}
               </HStack>
-              {on && <Text size="sm" color="secondary" textWrap="pretty">{firstSentence(e.thought)}</Text>}
+              {shows(e) && <Text type="code" size="sm" color="secondary" style={{whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>{commandLine(e.call!.command)}</Text>}
+              {on && firstSentence(e.thought) && <Text size="sm" color="secondary" textWrap="pretty">{firstSentence(e.thought)}</Text>}
             </VStack>
           </HStack>;
         })}
@@ -109,20 +129,29 @@ function Stage({event, detail}: {event: TraceEvent; detail: RunDetail}) {
     try {(values[field[1]] ??= {})[field[2]] = JSON.parse(line.value);} catch { /* keep the raw line in the log */ }
   }
   const compile = event.step?.kind === 'compile' ? event.step : null;
+  const simulated = event.step?.kind === 'simulate';
+  // The board only changes while the firmware runs, so it is drawn for simulator runs only,
+  // with the serial output and set / press / read lines that run produced.
   return <VStack gap={3} padding={4} style={card}>
-    <VStack padding={2} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-container)'}}>
+    {simulated && <VStack padding={2} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-container)'}}>
       <CircuitScene task={detail.task} target={detail.target} traceComponent={component} traceValues={values} paused />
-    </VStack>
-    {duration > 0 && <>
-      <VStack style={{height: 4, borderRadius: 4, background: 'var(--embedgym-track)', overflow: 'hidden'}}><VStack style={{width: `${100 * time / duration}%`, height: '100%', background: 'var(--embedgym-signal)'}} /></VStack>
+    </VStack>}
+    {simulated && <>
+      <VStack style={{height: 4, borderRadius: 4, background: 'var(--embedgym-track)', overflow: 'hidden'}}><VStack style={{width: `${duration ? 100 * time / duration : 100}%`, height: '100%', background: 'var(--embedgym-signal)'}} /></VStack>
       <VStack gap={0.5} padding={3} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-element)', minHeight: '9rem'}}>
-        {lines.slice(-7).map((l, i) => <HStack key={i} gap={3}>
+        <Text type="code" size="sm" weight="semibold" color="secondary">SERIAL · I/O</Text>
+        {/* Nothing printed: show what the simulator said instead (no output in N ms, a bad action, no firmware). */}
+        {!event.lines.some(l => l.kind !== 'end') && <Text type="code" size="sm" color="secondary" style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>
+          {(event.call?.output ?? '').split('=== vlx-run: simulator output ===').pop()!.trim().split('\n').slice(0, 8).join('\n') || 'No serial output'}
+        </Text>}
+        {lines.slice(-10).map((l, i) => <HStack key={i} gap={3}>
           <Text type="code" size="sm" color="secondary" hasTabularNumbers style={{width: '4.5rem', flexShrink: 0}}>{(l.t / 1000).toFixed(2)}s</Text>
           <Text type="code" size="sm" style={{color: l.kind === 'action' ? (l.text.startsWith('read') ? 'var(--embedgym-l3)' : 'var(--embedgym-signal)') : undefined, overflowWrap: 'anywhere'}}>{l.text}</Text>
         </HStack>)}
       </VStack>
     </>}
-    {compile && <Text type="code" size="sm" style={{whiteSpace: 'pre-wrap', color: compile.ok ? 'var(--embedgym-verified)' : 'var(--embedgym-signal)'}}>{compile.ok ? 'Compiled' : compile.excerpt.split('\n').slice(0, 6).join('\n')}</Text>}
+    {!simulated && event.call && <Terminal command={event.call.command} output={compile || isSubmit(event) ? undefined : event.call.output} code={event.call.returncode} />}
+    {compile && <Text type="code" size="sm" style={{whiteSpace: 'pre-wrap', color: compile.ok ? 'var(--embedgym-verified)' : 'var(--embedgym-signal)'}}>{compile.ok ? `Compiled · ${compile.excerpt}` : compile.excerpt.split('\n').slice(0, 6).join('\n')}</Text>}
   </VStack>;
 }
 
@@ -133,4 +162,16 @@ function CodeView({event, trace}: {event: TraceEvent; trace: ReturnType<typeof b
   const diff = previous?.source != null && version?.source != null ? lineDiff(previous.source, version.source) : null;
   if (version?.source == null) return <VStack padding={4} style={card}><Text color="secondary">{version ? 'Code not available at this step.' : 'No code yet at this step.'}</Text></VStack>;
   return <CodeBlock code={diff ?? version.source} language="cpp" isDiff={diff != null} title={diff ? `v${previous!.n} → v${version.n}` : `v${version.n}`} width="100%" maxHeight="var(--embedgym-code-height)" hasLineNumbers={diff == null} isWrapped />;
+}
+
+/** What a shell step ran and printed: the command (heredocs folded) and the tail of its output. */
+function Terminal({command, output, code}: {command: string; output?: string | null; code: number | null}) {
+  const lines = (output ?? '').replace(/\n$/, '').split('\n');
+  const tail = lines.slice(-12);
+  return <VStack gap={2} padding={3} style={{background: 'var(--embedgym-highlight)', borderRadius: 'var(--radius-element)', minWidth: 0}}>
+    <Text type="code" size="sm" weight="semibold" style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{foldCommand(command).split('\n').map((l, i) => (i ? '  ' : '$ ') + l).join('\n')}</Text>
+    {output === undefined ? null : output === null ? <Text type="code" size="sm" color="secondary">output not saved</Text>
+      : !output.trim() ? <Text type="code" size="sm" color="secondary">(no output{code ? `, exit ${code}` : ''})</Text>
+      : <Text type="code" size="sm" color="secondary" style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{lines.length > tail.length ? `… ${lines.length - tail.length} earlier lines\n` : ''}{tail.join('\n')}</Text>}
+  </VStack>;
 }

@@ -97,8 +97,9 @@ export function newRun(): Run {
 }
 
 const BANNER = '=== vlx-run: simulator output ===';
-/** The agent's sketch: an .ino under /solution, not a build output. */
-const SKETCH_FILE = /^\/solution\/(?!build\/)(?:[\w.-]+\/)*[\w.-]+\.ino$/;
+/** The agent's source: an .ino sketch, or a .c/.cpp file of a Zephyr / ESP-IDF app, under /solution and not a build output. */
+const SKETCH_FILE = /^\/solution\/(?!build\/)(?:[\w.-]+\/)*[\w.-]+\.(?:ino|c|cpp)$/;
+const SOURCE_EXT = String.raw`\.(?:ino|c|cpp)\b`;
 
 function resolvePath(cwd: string, p: string): string {
   const parts = (p.startsWith('/') ? p : `${cwd}/${p}`).split('/');
@@ -163,8 +164,10 @@ function observation(m: Message | undefined): { code: number | null; body: strin
 interface Heredoc {
   start: number;
   end: number;
-  /** The command line that opens the heredoc. */
+  /** The command line that opens the heredoc, up to the `<<`. */
   head: string;
+  /** The whole opening line, including what follows the `<<'EOF'` (e.g. `> file.ino`). */
+  line: string;
   body: string;
 }
 
@@ -181,7 +184,7 @@ function heredocs(cmd: string): Heredoc[] {
     const t = term.exec(rest);
     const bodyEnd = t ? bodyStart + t.index : cmd.length;
     const end = t ? bodyStart + t.index + t[0].length : cmd.length;
-    out.push({ start: lineStart, end, head: cmd.slice(lineStart, m.index), body: cmd.slice(bodyStart, bodyEnd).replace(/\n$/, '') });
+    out.push({ start: lineStart, end, head: cmd.slice(lineStart, m.index), line: cmd.slice(lineStart, bodyStart), body: cmd.slice(bodyStart, bodyEnd).replace(/\n$/, '') });
     re.lastIndex = end;
   }
   return out;
@@ -208,18 +211,19 @@ function parseCommand(cmd: string): Op[] {
   for (const d of docs) {
     // Ordered by the command that takes the heredoc, which can follow others on its line.
     const at = (re: RegExp) => d.start + Math.max(0, d.head.search(re));
-    const catTarget = /\bcat\s*>\s*(\S*\.ino)\b/.exec(d.head)?.[1];
+    // `cat > f.ino <<'EOF'` and `cat <<'EOF' > f.ino` both write the heredoc to the file.
+    const catTarget = new RegExp(String.raw`\bcat\b[^\n]*?>\s*(\S*${SOURCE_EXT})`).exec(d.line)?.[1];
     if (catTarget) {
       // A copy written elsewhere (a debug build in /tmp) is not a version.
       if (SKETCH_FILE.test(resolvePath(cwdAt(masked, at(/\bcat\b/)), catTarget))) {
         ops.push({ pos: at(/\bcat\b/), kind: 'write', method: 'heredoc', body: d.body });
       }
-    } else if (/\bpython3?\b/.test(d.head) && /\.ino\b/.test(d.body) && /(write|open\([^)]*['"]w)/.test(d.body)) {
+    } else if (/\bpython3?\b/.test(d.head) && /\.ino\b|\/solution\/[\w./-]*\.(?:c|cpp)\b/.test(d.body) && /(write|open\([^)]*['"]w)/.test(d.body)) {
       ops.push({ pos: at(/\bpython/), kind: 'write', method: 'python', script: d.body });
     } else if (/\bvlx-run\b/.test(d.head)) {
       const ms = /vlx-run[^\n]*?--ms\s+(\d+)/.exec(d.head);
       ops.push({ pos: at(/\bvlx-run\b/), kind: 'vlx', ms: ms ? Number(ms[1]) : 5000, actions: d.body });
-    } else if (/>\s*\S*\.ino\b/.test(d.head) || (/\.ino\b/.test(d.body) && /\bpython/.test(d.head))) {
+    } else if (/>\s*\S*\.ino\b/.test(d.line) || (/>\s*(\S*\.(?:c|cpp))\b/.test(d.line) && SKETCH_FILE.test(resolvePath(cwdAt(masked, d.start), /(\S*\.(?:c|cpp))\b/.exec(d.line.slice(d.line.lastIndexOf('>')))?.[1] ?? ''))) || (/\.ino\b/.test(d.body) && /\bpython/.test(d.head))) {
       ops.push({ pos: d.start, kind: 'write', method: 'unknown' });
     }
   }
@@ -237,9 +241,14 @@ function parseCommand(cmd: string): Op[] {
     const optArg = new Set(['--fqbn', '-b', '--output-dir', '--build-path', '--build-property', '--libraries', '--library', '-e']);
     const positional = words.filter((w, i) => w && !w.startsWith('-') && !optArg.has(words[i - 1]));
     const sketch = resolvePath(cwdAt(masked, m.index!), positional.at(-1) ?? '.');
-    if (!/^\/solution(\/[\w.-]+\.ino)?$/.test(sketch)) return null;
+    // /solution itself, or a sketch folder or .ino under it (ESP32 and nRF keep theirs in /solution/code).
+    if (!/^\/solution(?:\/(?!build(?:\/|$))[\w.-]+)*$/.test(sketch)) return null;
     return { pos: m.index!, kind: 'compile' };
   });
+  scan(/\bwest\s+build\b/g, (m) => ({ pos: m.index!, kind: 'compile' }));
+  scan(/\b(?:ninja\s+-C|cmake\s+--build)\s+(\S+)/g, (m) =>
+    resolvePath(cwdAt(masked, m.index!), m[1]).startsWith('/solution/build') ? { pos: m.index!, kind: 'compile' } : null,
+  );
   scan(/\bcp\s+(\S*\.hex)\s+\S*solution\.hex\b/g, (m) => ({
     pos: m.index!,
     kind: 'cp',
@@ -250,7 +259,7 @@ function parseCommand(cmd: string): Op[] {
     pos: m.index!, kind: 'lib', op: m[1] as LibStep['op'],
     query: m[2].replace(/\s*\d*>.*$/, '').trim().replace(/^["']|["']$/g, ''),
   }));
-  scan(/\bsed\s+-i\S*\s+(?:''\s+)?((?:-e\s+)?(['"])(?:(?!\2).)+\2(?:\s+-e\s+(['"])(?:(?!\3).)+\3)*)\s+(\S*\.ino)\b/g, (m) =>
+  scan(/\bsed\s+-i\S*\s+(?:''\s+)?((?:-e\s+)?(['"])(?:(?!\2).)+\2(?:\s+-e\s+(['"])(?:(?!\3).)+\3)*)\s+(\S*\.(?:ino|c|cpp))\b/g, (m) =>
     SKETCH_FILE.test(resolvePath(cwdAt(masked, m.index!), m[4])) ? { pos: m.index!, kind: 'write', method: 'sed', sed: m[1] } : null,
   );
   // Only a command whose output *starts* with the marker submits (mini-swe-agent's
@@ -259,11 +268,14 @@ function parseCommand(cmd: string): Op[] {
   // vlx-run without a heredoc: piped or no script. The script is rebuilt from its output.
   scan(/\bvlx-run\b([^\n|;&<]*)/g, (m) => {
     if (docs.some((d) => /\bvlx-run\b/.test(d.head) && d.start + d.head.search(/\bvlx-run\b/) === m.index)) return null;
+    // Looking the tool up (`which vlx-run`, `cat $(which vlx-run)`) or asking for its usage runs nothing.
+    if (/(?:\bwhich|\btype|\bcommand\s+-v|\b(?:cat|head|tail|less|file|ls|stat)\s+(?:-\S+\s+)*\S*)\s*$/.test(masked.slice(Math.max(0, m.index! - 48), m.index!)) || /(?:^|\s)(?:--help|-h)\b/.test(m[1])) return null;
     const ms = /--ms\s+(\d+)/.exec(m[1]);
     return { pos: m.index!, kind: 'vlx', ms: ms ? Number(ms[1]) : 5000, actions: null };
   });
   // Other shell writes into the sketch (echo/printf/tee) are not replayed.
-  scan(/\b(?:echo|printf|tee)\b[^\n]*?(?:>>?|tee\s+(?:-a\s+)?)\s*\S*\.ino\b/g, (m) => ({ pos: m.index!, kind: 'write', method: 'unknown' }));
+  scan(/\b(?:echo|printf|tee)\b[^\n]*?(?:>>?|tee\s+(?:-a\s+)?)\s*(\S*\.(?:ino|c|cpp))\b/g, (m) =>
+    SKETCH_FILE.test(resolvePath(cwdAt(masked, m.index!), m[1])) ? { pos: m.index!, kind: 'write', method: 'unknown' } : null);
   return ops.sort((a, b) => a.pos - b.pos);
 }
 
@@ -394,10 +406,11 @@ function outputParts(body: string): { pre: string; runs: string[] } {
 }
 
 function compileResult(pre: string, code: number | null, last: boolean): { ok: boolean; excerpt: string } {
-  if (/Sketch uses \d+ bytes/.test(pre)) {
-    return { ok: true, excerpt: (/Sketch uses[^\n]*/.exec(pre) ?? [''])[0] };
-  }
-  const failed = /error:|Error during build|Compilation error|exit status 1/i.test(pre) || (last && code !== null && code !== 0);
+  const built = /Sketch uses \d+ bytes[^\n]*/.exec(pre) ?? /^\s*FLASH:[^\n]*/m.exec(pre) ?? /[\w.-]+\.bin binary size[^\n]*/.exec(pre);
+  // A size report only prints after a successful link.
+  if (built) return { ok: true, excerpt: built[0].trim() };
+  // ninja's `FAILED: target` is upper case at the start of a line (Zephyr also prints a harmless `git describe failed:`).
+  const failed = /error:|Error during build|Compilation error|exit status 1|ninja: build stopped|CMake Error/i.test(pre) || /^FAILED: /m.test(pre) || (last && code !== null && code !== 0);
   const errLines = pre.split('\n').filter((l) => /error/i.test(l)).slice(0, 4);
   return { ok: !failed, excerpt: (errLines.length ? errLines.join('\n') : pre.trim().split('\n').slice(-3).join('\n')).slice(0, 600) };
 }
